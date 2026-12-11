@@ -17,7 +17,51 @@ body,button,input,textarea,select,.num,.qbadge,.status,.footnote,.count,.highlig
 .top .right button:not(.orange):not(.red):not(.blue){color:#315f9f!important;background:#fff!important;border:1px solid #dbe4f0!important;font-weight:600;}
 .top .right button:not(.orange):not(.red):not(.blue):hover{background:#eaf2ff!important;}
 .top .right button.orange,.top .right button.blue,.top .right button.red{color:#fff!important;}
-</style><style>.choicebar button.selected{background:#477fe0!important;color:#fff!important;border-color:#477fe0!important;box-shadow:0 1px 3px #c0d0e6!important;font-weight:600}.stem,.materialtext,.essayprompt,.explanation-text{text-align:justify;text-indent:2em;text-justify:inter-ideograph}</style></head><body><main id="app"></main><div id="modal"></div><style>
+</style><style>.choicebar button.selected{background:#477fe0!important;color:#fff!important;border-color:#477fe0!important;box-shadow:0 1px 3px #c0d0e6!important;font-weight:600}.stem,.materialtext,.essayprompt,.explanation-text{text-align:justify;text-indent:2em;text-justify:inter-ideograph}</style><style>
+/* Pre-exam pages use the existing exam palette and typography. */
+.preexam-screen{min-height:100dvh;background:#f1f6f9;color:var(--ink);overflow:auto}
+.preexam-banner{background:linear-gradient(105deg,#3d75d8 0%,#528cf1 49%,#3e75d8 100%);color:white;border-radius:0 0 38px 38px;min-height:120px;display:flex;align-items:center;justify-content:center;padding:28px 5.2%}
+.preexam-banner h1{font-size:clamp(25px,2.25vw,42px);font-weight:400;text-align:center;letter-spacing:.035em;margin:0}
+.preexam-input-grid{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:30px;width:87%;max-width:1740px;margin:42px auto 0;padding-bottom:40px;align-items:start}
+.preexam-label{display:flex;align-items:center;gap:7px;font-size:18px;font-weight:400;margin:0 0 24px}
+.preexam-label::before{content:"";width:6px;height:18px;border-radius:3px;background:#477fe0;flex:none}
+.preexam-label span{margin-left:12px;color:#477fe0;font-size:16px}
+.preexam-ime{margin:0 0 24px;font-size:16px}
+#preexam-input{display:block;width:100%;height:clamp(260px,34vh,430px);resize:vertical;border:0;border-radius:10px;background:#fff;padding:22px;font:inherit;line-height:1.8;color:inherit;outline:none;box-sizing:border-box}
+#preexam-input:focus-visible{box-shadow:0 0 0 2px #b7d1ff}
+.preexam-actions{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.preexam-actions button,.preexam-confirm button{min-width:150px;min-height:52px;padding:12px 22px;font-size:17px;font-weight:600;border-radius:8px}
+.preexam-back{color:#65788a;background:transparent;border:1px solid #d4dfe9}
+.preexam-person{box-sizing:border-box}
+.person-card{padding:36px 12px 20px;border-radius:10px;background:#fff;text-align:center}
+.preexam-photo{width:108px;height:148px;background:#f1f6f9;margin:0 auto 15px;flex:none}
+.preexam-person dl{margin:0}
+.person-card dl>div{margin:0 0 17px}
+.person-card dl>div:last-child{margin-bottom:0}
+.preexam-person dt,.preexam-person dd{margin:0;line-height:1.7;font-size:16px}
+.person-card dt{color:#477fe0}
+.preexam-person dd{font-weight:600;overflow-wrap:anywhere}
+.preexam-info-banner{display:grid;grid-template-columns:minmax(240px,1.25fr) minmax(180px,1fr) minmax(210px,300px);gap:35px;min-height:235px;padding-top:38px;padding-bottom:38px;box-sizing:border-box;align-items:center}
+.person-compact{display:flex;align-items:flex-start;gap:18px}
+.person-compact .preexam-photo{margin:0}
+.person-compact dl>div{display:flex;flex-wrap:wrap;gap:3px;margin:0 0 3px}
+.person-compact dd{min-width:0}
+.preexam-meta{font-size:17px;line-height:1.9;align-self:start}
+.preexam-load{min-width:0}
+.preexam-countdown{background:linear-gradient(100deg,#ff8718,#ffa252);font-weight:700;font-size:25px;text-align:center;padding:19px 10px;border-radius:12px;margin-bottom:20px}
+.preexam-progress{height:20px;border-radius:20px;background:rgba(255,255,255,.27);overflow:hidden;position:relative}
+#preexam-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#ff8819,#ffa051);transition:width .2s}
+#preexam-progress-value{position:absolute;inset:0;text-align:center;font-size:13px;font-weight:700;line-height:20px}
+.preexam-load-note{font-size:14px;margin-top:9px;line-height:1.5}
+.preexam-rules{width:87%;max-width:1740px;margin:40px auto 0;padding-bottom:48px}
+.preexam-rules h1{text-align:center;font-size:36px;font-weight:400;margin:0 0 12px}
+.preexam-paper-title{text-align:center;color:#65778c;font-size:16px;margin:0 0 30px}
+.preexam-rules ol{list-style:none;padding:0;margin:0}
+.preexam-rules li{display:flex;gap:10px;font-size:16px;line-height:1.95;margin:0 0 17px}
+.preexam-rules li>span{flex:none}
+.preexam-confirm{display:flex;justify-content:center;align-items:center;gap:16px;margin-top:45px;flex-wrap:wrap}
+@media(max-width:850px){.preexam-input-grid{width:92%;grid-template-columns:1fr;gap:24px;margin-top:24px}.preexam-candidate{order:-1}.person-card{display:flex;gap:12px;padding:14px;align-items:center;text-align:left}.person-card .preexam-photo{width:52px;height:72px;margin:0}.person-card dl{display:flex;gap:12px;flex-wrap:wrap}.person-card dl>div{margin:0}.preexam-info-banner{grid-template-columns:1fr;gap:18px;padding:24px 5%;border-radius:0 0 24px 24px}.person-compact .preexam-photo{width:62px;height:85px}.preexam-rules{width:92%;margin-top:25px}.preexam-rules h1{font-size:28px}.preexam-confirm{margin-top:24px}.preexam-actions button,.preexam-confirm button{min-width:110px}.preexam-banner h1{font-size:25px}}
+</style></head><body><main id="app"></main><div id="modal"></div><style>
 .stem{white-space:normal;text-indent:0}.stem p{margin:0 0 .6em;text-indent:2em;text-align:justify;text-justify:inter-ideograph;white-space:pre-wrap}.stem p:last-child{margin-bottom:0}
 .materialtext{white-space:pre-wrap;text-align:justify;line-height:1.95;overflow-wrap:anywhere}.exam-image-frame{min-width:0;max-width:100%;margin:12px 0 16px}.exam-image-frame img{cursor:zoom-in}.exam-image-frame .question-preview,.exam-image-frame .pdfpreview,.exam-image-frame .qimage{height:auto!important;min-height:0!important;max-height:none!important;object-fit:contain;max-width:100%;display:block;margin:8px 0}.exam-image-frame .question-preview{width:min(100%,1150px)}.figure-preview{width:min(100%,1000px);height:auto;max-height:none;display:block;object-fit:contain;margin:8px 0}.image-tools{display:flex;justify-content:flex-start;margin:6px 0 0}.image-tools button{font-size:14px;color:#477fe0}.image-zoom-overlay{position:fixed;inset:0;z-index:99999;background:#f3f6fa;display:flex;flex-direction:column}.zoom-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:white;padding:12px 18px;border-bottom:1px solid #dce3ea}.zoom-toolbar strong{margin-right:auto}.zoom-toolbar button.active{background:#477fe0;color:#fff}.zoom-content{flex:1;overflow:auto;padding:16px;min-height:0}.zoom-content img{display:block;height:auto;max-height:none;margin:0 auto}.review-material{margin-bottom:16px;border:1px solid #dce3ea;padding:12px;background:#f8fafc}.review-material summary{cursor:pointer;color:#477fe0}
 </style><style>
@@ -81,4 +125,4 @@ body,button,input,textarea,select,.num,.qbadge,.status,.footnote,.count,.highlig
 .practice-star:hover,.practice-star:focus-visible{background:#fff7e6;border-color:#efdfbd;color:#d99820}
 button.discard-attempt{background:#fff;color:#b44c3b;border:1px solid #dca99f}
 button.discard-attempt:hover{background:#fff0ed}
-</style><style>.wrong-select-row{display:flex;gap:14px;align-items:flex-start;padding:12px 6px;border-bottom:1px solid #e2e7ed;cursor:pointer}.wrong-select-row input,.dialog #wrong-all{width:18px;height:18px;accent-color:#477fe0;flex:none;margin-top:3px}.wrong-select-row>div{flex:1;min-width:0}.wrong-select-row p{margin:5px 0}.wrong-select-row:has(input:checked){background:#edf4ff}.dialog #wrong-selection-list{max-height:54vh;overflow:auto}.dialog #wrong-remove:disabled{opacity:.45;cursor:not-allowed}</style><script src="vault.js?v=819e46690e6a" data-release="819e46690e6a"></script></body></html>
+</style><style>.wrong-select-row{display:flex;gap:14px;align-items:flex-start;padding:12px 6px;border-bottom:1px solid #e2e7ed;cursor:pointer}.wrong-select-row input,.dialog #wrong-all{width:18px;height:18px;accent-color:#477fe0;flex:none;margin-top:3px}.wrong-select-row>div{flex:1;min-width:0}.wrong-select-row p{margin:5px 0}.wrong-select-row:has(input:checked){background:#edf4ff}.dialog #wrong-selection-list{max-height:54vh;overflow:auto}.dialog #wrong-remove:disabled{opacity:.45;cursor:not-allowed}</style><script src="vault.js?v=bce2e3d73199" data-release="bce2e3d73199"></script></body></html>

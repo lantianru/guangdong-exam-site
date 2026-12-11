@@ -109,7 +109,72 @@ function rangeDialog(i){let n=bank[i].objective.questions.length;dialog('分批�
 function startRange(i){let base=bank[i],a=+$('#from').value,b=+$('#to').value;if(a<1||b<a||b>base.objective.questions.length)return alert('请输入有效范围');let p={...base,id:base.id+'-range-'+a+'-'+b,title:base.title+'（序号 '+a+'–'+b+'）',objective:{...base.objective,questions:base.objective.questions.slice(a-1,b)}};prepare(p,'objective')}
 function enter(i,k){prepare(bank[i],k)}
 function enterText(i){const base=bank[i],qs=base.objective.questions.filter(readyQ);if(!qs.length)return;prepare({...base,id:base.id+'-embedded-text',type:'practice',title:base.title+' · 已内置题练习（非完整套卷）',objective:{...base.objective,questions:qs},essay:undefined},'objective')}
-function prepare(p,k){if(!p[k]?.questions?.length)return alert('该科目暂未导入');if(k==='objective'){let missing=[...new Set((p.objective?.questions||[]).filter(q=>!q.webText).map(q=>q.scanId).filter(id=>id&&scans[id]&&!linkedPDF.has(id)))];if(missing.length){dialog('该套卷原题尚不完整',`<p>部分原题尚未内置，请返回首页使用已内置题练习。</p>${missing.map(id=>`<p class="muted">${esc(scans[id].title)}</p>`).join('')}`);return}}paper=p;kind=k;let old=load(acc(),null);if(old&&!old.finished){run=old;pos=Math.min(old.pos||0,allQ().length-1);mat=old.mat||0;scanpage=old.page||cur().scanPage||1;begin();return}scheduleExamImages(0);dialog('考试须知',`<p>${esc(p.title)} · ${k==='essay'?'申论':'客观题'}</p><p>共 ${allQ().length} 题，${duration(p,k)?'限时 '+duration(p,k)+' 分钟，到点自动交卷':'正计时，不限时'}。</p><p>作答实时保存，交卷后显示成绩和解析。未匹配标准答案的题目不计入已核对得分。</p>`,`<button onclick="home()">取消</button><button class="blue" onclick="start()">开始作答</button>`)}
+function prepare(p,k){if(!p[k]?.questions?.length)return alert('该科目暂未导入');if(k==='objective'){let missing=[...new Set((p.objective?.questions||[]).filter(q=>!q.webText).map(q=>q.scanId).filter(id=>id&&scans[id]&&!linkedPDF.has(id)))];if(missing.length){dialog('该套卷原题尚不完整',`<p>部分原题尚未内置，请返回首页使用已内置题练习。</p>${missing.map(id=>`<p class="muted">${esc(scans[id].title)}</p>`).join('')}`);return}}paper=p;kind=k;let old=load(acc(),null);if(old&&!old.finished){run=old;pos=Math.min(old.pos||0,allQ().length-1);mat=old.mat||0;scanpage=old.page||cur().scanPage||1;begin();return}scheduleExamImages(0);if(usesPreExam(p)){showInputTest();return}dialog('考试须知',`<p>${esc(p.title)} · ${k==='essay'?'申论':'客观题'}</p><p>共 ${allQ().length} 题，${duration(p,k)?'限时 '+duration(p,k)+' 分钟，到点自动交卷':'正计时，不限时'}。</p><p>作答实时保存，交卷后显示成绩和解析。未匹配标准答案的题目不计入已核对得分。</p>`,`<button onclick="home()">取消</button><button class="blue" onclick="start()">开始作答</button>`)}
+
+function usesPreExam(p){return p.type==='select'||p.type==='suite'}
+function preExamPerson(compact=false){
+ const fields=[['姓名',user||'考生'],...(compact?[['性别','—']]:[]),['准考证号','模拟练习'],['证件号码','未采集'],['机位号','111']];
+ return '<div class="preexam-person '+(compact?'person-compact':'person-card')+'"><div class="preexam-photo" aria-label="考生照片占位"></div><dl>'+fields.map(([label,value])=>'<div><dt>'+esc(label)+(compact?'：':'')+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl></div>';
+}
+function showInputTest(){
+ if(!paper||!usesPreExam(paper))return;
+ stop();closeDialog();mode='pretest';mat=0;scanpage=allQ()[0]?.scanPage||1;
+ app.innerHTML='<div class="preexam-screen"><header class="preexam-banner"><h1>'+esc(TITLE)+'</h1></header><div class="preexam-input-grid"><section class="preexam-input-main"><h2 class="preexam-label">输入测试 <span>请测试输入结果</span></h2><p class="preexam-ime">输入法：请使用电脑当前输入法进行测试</p><textarea id="preexam-input" aria-label="输入法测试" spellcheck="false" placeholder="请输入测试内容"></textarea><div class="preexam-actions"><button class="orange" onclick="passInputTest()">测试通过</button><button class="red" onclick="failInputTest()">测试不通过</button><button class="preexam-back" onclick="home()">返回选卷</button></div></section><aside class="preexam-candidate"><h2 class="preexam-label">应试人员信息</h2>'+preExamPerson()+'</aside></div></div>';
+ $('#preexam-input')?.focus({preventScroll:true});
+ scheduleExamImages(0);
+}
+function failInputTest(){
+ if(mode!=='pretest')return;
+ dialog('输入测试不通过','<p>请检查键盘，切换至可正常输入中文的输入法后重新测试。</p><p>测试期间不会开始考试计时。</p>','<button class="blue" onclick="closeDialog();document.getElementById(\'preexam-input\')?.focus()">重新测试</button>');
+}
+function passInputTest(){if(mode==='pretest'&&paper&&usesPreExam(paper))showPreExamInstructions()}
+function firstExamAssets(){
+ const vault=window.EXAM_VAULT,q=allQ()[0],keys=[];
+ if(!vault?.has||!q)return keys;
+ const add=k=>{if(k&&vault.has(k)&&!keys.includes(k))keys.push(k)};
+ if(q.webText)add(q.figureKey);
+ else if(q.scanId){
+  const k='question/'+q.uid,bad=q.drillIssues?.some(v=>['多题共用同一截图','疑似整页截图','超长截图边界待核对','原题边界疑似串题','原题选项边界疑似缺失'].includes(v));
+  if(vault.has(k)&&!bad)add(k);else add('page/'+q.scanId+'/'+(q.scanPage||1));
+ }
+ if(kind==='essay'||category(q)==='资料分析')for(const k of materials(q)[0]?.figureKeys||[])add(k);
+ return keys;
+}
+function showPreExamInstructions(){
+ if(!paper||mode!=='pretest')return;
+ closeDialog();mode='preinstructions';
+ const minutes=duration(paper,kind),subject=kind==='essay'?'申论':'行政职业能力测验';
+ const sequence=paper.type==='select'&&kind==='objective'&&paper.essay?'本套选调模拟为行测、申论连续考试，行测交卷后自动进入申论。':'本次为独立科目模拟，按当前科目时限作答。';
+ const rules=[
+ '在正式考试开始前，请按考场要求核对准考证及有效居民身份证，确认本人信息并对号入座。本页面为模拟练习，不收集证件号码。',
+ '正式考试时，请严格按照规定携带文具，遵守考场纪律，不携带未经允许的手机、计算器、智能手表等电子设备。',
+ '正式考试开始后，请遵守考场入场及退场规定；本模拟系统可通过“暂离”保存进度，限时计时不会暂停。',
+ '考试时间以考试系统计时器为准。'+sequence+' 当前科目时限为'+minutes+'分钟，点击“我已阅读”后开始计时，到点自动交卷。',
+ '考试期间请按照系统要求或提示操作。建议不要随意关闭网页；作答进度会自动保存，可按现有规则恢复。',
+ '请保持专注，独立作答。遇到题目、图片或答案异常，可使用现有“标记有误”功能进行记录。'
+ ];
+ app.innerHTML='<div class="preexam-screen"><header class="preexam-banner preexam-info-banner">'+preExamPerson(true)+'<div class="preexam-meta"><div>考试类型：<strong>正常模拟</strong></div><div>考试科目：<strong>'+esc(subject)+'</strong></div><div>考试时间：<strong>'+minutes+'分钟</strong></div><div>试卷加载：<strong id="preexam-load-state">题库已加载</strong></div></div><div class="preexam-load"><div class="preexam-countdown">考试尚未开始</div><div class="preexam-progress" role="progressbar" aria-label="首屏题图准备进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="preexam-progress-fill"></div><span id="preexam-progress-value">0%</span></div><div id="preexam-load-note" class="preexam-load-note">正在检查首屏资源…</div></div></header><main class="preexam-rules"><h1>考试须知</h1><p class="preexam-paper-title">'+esc(paper.title)+' · '+allQ().length+'题</p><ol>'+rules.map((t,i)=>'<li><span>'+('一二三四五六'[i])+'、</span><div>'+esc(t)+'</div></li>').join('')+'</ol><div class="preexam-confirm"><button class="orange" onclick="startFromPreExam()">我已阅读</button><button class="preexam-back" onclick="showInputTest()">返回输入测试</button></div></main></div>';
+ const note=$('#preexam-load-note'),fill=$('#preexam-progress-fill'),value=$('#preexam-progress-value'),state=$('#preexam-load-state');
+ const keys=firstExamAssets(),vault=window.EXAM_VAULT;let settled=0,failed=0;
+ const update=()=>{
+  if(!note?.isConnected||mode!=='preinstructions')return;
+  const progress=keys.length?Math.round(settled/keys.length*100):100;
+  fill.style.width=progress+'%';value.textContent=progress+'%';fill.parentElement.setAttribute('aria-valuenow',String(progress));
+  if(settled<keys.length){note.textContent='首屏题图准备：'+settled+'/'+keys.length;state.textContent='首屏资源准备中'}
+  else if(failed){note.textContent='部分图片将在进入试卷后重试';state.textContent='题库已加载，图片待重试'}
+  else{note.textContent=keys.length?'首屏题图已准备，后续题图后台预取':'首屏文字内容已准备';state.textContent='已加载'}
+ };
+ update();
+ // Reuse the vault cache and the requests already started by prefetch.
+ // Loading status is based on actual asset promises; never start the exam timer here.
+ for(const k of keys)Promise.resolve().then(()=>vault.asset(k)).catch(()=>failed++).finally(()=>{settled++;update()});
+ scheduleExamImages(0);
+}
+function startFromPreExam(){
+ if(mode!=='preinstructions'||!paper||!usesPreExam(paper))return;
+ mode='starting';start();
+}
+
 function start(){let now=Date.now();run={id:String(now)+'-'+Math.random().toString(36).slice(2),start:now,end:duration(paper,kind)?now+duration(paper,kind)*60000:null,answers:{},flags:{},highlights:{},pages:{},finished:false,pos:0,mat:0};pos=0;mat=0;scanpage=cur().scanPage||1;save();begin()}
 function save(){if(!paper||!run||run.finished)return;run.pos=pos;run.mat=mat;run.page=scanpage;run.ids=allQ().map(q=>q.uid);put(acc(),run);sessionStorage.setItem(KEY+':active',JSON.stringify({paper:paper.id,kind,ids:allQ().map(q=>q.uid),title:paper.title,type:paper.type}))}
 function alive(){if(!run||run.finished)return false;if(run.end&&Date.now()>=run.end){finish(true);return false}return true}
