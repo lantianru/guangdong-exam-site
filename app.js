@@ -93,7 +93,13 @@ function save(){if(!paper||!run||run.finished)return;run.pos=pos;run.mat=mat;run
 function alive(){if(!run||run.finished)return false;if(run.end&&Date.now()>=run.end){finish(true);return false}return true}
 function begin(){closeDialog();mode='exam';save();renderExam();stop();timer=setInterval(tick,200);tick()}
 function tick(){if(mode!=='exam'||!run||run.finished)return;if(run.end&&Date.now()>=run.end){finish(true);return}let e=$('#timer');if(e)e.textContent=clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}
-function materialGroupKey(q){if(kind!=='objective'||category(q)!=='资料分析')return '';let ms=materials(q);if(!ms.length)return '';let origin=index.get(q.uid)?.p||paper;return JSON.stringify([origin.id,ms.map(m=>m.id)]);}
+function materialGroupKey(q){
+ if(kind!=='objective'||category(q)!=='资料分析')return '';
+ let ms=materials(q);if(!ms.length)return '';
+ let origin=index.get(q.uid)?.p||paper;
+ return JSON.stringify([origin.id,ms.map(m=>[m.text||'',m.figureKeys||[],m.images||[]])]);
+}
+
 function move(i){if(!alive()||i<0||i>=allQ().length||i===pos)return;let old=cur(),oldGroup=materialGroupKey(old);run.pages[uid(old)]=scanpage;pos=i;let nextGroup=materialGroupKey(cur());if(!oldGroup||oldGroup!==nextGroup)mat=0;scanpage=run.pages[uid(cur())]||(cur().pageMode&&old.scanId===cur().scanId?Math.min(cur().scanEndPage||Infinity,Math.max(cur().scanPage||1,scanpage)):cur().scanPage||1);save();renderExam()}
 
 function answer(a){if(!alive())return;let q=cur(),id=uid(q),old=run.answers[id]||'';run.answers[id]=q.multi?[...new Set(old.includes(a)?old.replace(a,''):old+a)].sort().join(''):old===a?'':a;save();document.querySelectorAll('.choicebar button').forEach(b=>b.classList.toggle('selected',(run.answers[id]||'').includes(b.dataset.choice||b.textContent)));$('.num.current')?.classList.toggle('done',!!run.answers[id])}
@@ -120,7 +126,7 @@ function prompt(q,exam=true){
 }
 
 
-function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:4),judgment=q.options?.length===2;return `<div class="questionpane"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div style="min-width:0;flex:1">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button onclick="settings()">⚙</button></div></div></div></div>`}
+function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:4),judgment=q.options?.length===2;return `<div class="questionpane ${category(q)==='资料分析'?'data-question':'compact-question'}"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div style="min-width:0;flex:1">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button onclick="settings()">⚙</button></div></div></div></div>`}
 function materials(q){let origin=index.get(q.uid)?.p||paper;let m=origin[kind]?.materials||[];return q.materialIds?.length?m.filter(x=>q.materialIds.includes(x.id)):m}
 function materialMarkup(m,rs=[]){
  const raw=String(m.text||'').replace(/\r\n/g,'\n');
@@ -149,28 +155,58 @@ function materialMarkup(m,rs=[]){
 }
 function marked(m){return materialMarkup(m,run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]||[])}
 function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="fontChange(1)">+</button><button onclick="fontChange(-1)">−</button></div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m?`<div class="highlightbar"><button class="swatch clear-swatch" onclick="highlight('')" title="取消选中文字高亮"></button>${COLORS.map(c=>`<button class="swatch" style="background:${c}" onmousedown="event.preventDefault()" onclick="highlight('${c}')" title="高亮选中文字"></button>`).join('')}<button class="mini" onmousedown="event.preventDefault()" onclick="highlight('')">橡皮</button><button class="mini" onclick="clearMarks()">清除</button></div>`:''}</div>`}
-function switchMat(i){if(!alive())return;mat=i;save();renderExam();if($('.materialscroll'))$('.materialscroll').scrollTop=0}function highlight(c){if(!alive())return;let e=$('#materialtext'),s=getSelection();if(!e||!s.rangeCount||s.isCollapsed)return;let r=s.getRangeAt(0);if(!e.contains(r.startContainer)||!e.contains(r.endContainer))return;let a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);let st=a.toString().length,m=materials(cur())[mat];(run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]??=[]).push({a:st,b:st+r.toString().length,c});save();e.innerHTML=marked(m);s.removeAllRanges()}
+function switchMat(i){if(!alive())return;mat=i;save();renderExam();let active=$('.material-cache-entry:not([hidden]) .materialscroll')||$('.materialscroll');if(active)active.scrollTop=0}function highlight(c){if(!alive())return;let e=$('#materialtext'),s=getSelection();if(!e||!s.rangeCount||s.isCollapsed)return;let r=s.getRangeAt(0);if(!e.contains(r.startContainer)||!e.contains(r.endContainer))return;let a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);let st=a.toString().length,m=materials(cur())[mat];(run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]??=[]).push({a:st,b:st+r.toString().length,c});save();e.innerHTML=marked(m);s.removeAllRanges()}
 function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){delete run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id];save();$('#materialtext').innerHTML=marked(m)}}
 function essayBody(q){return `<div class="split">${materialPane(q)}<div class="essayright"><div class="essayprompt"><strong>问题${esc(q.id)}：</strong>${esc(q.stem)}</div><div class="essaywrite"><div class="savebar"><button onclick="save()">保存</button>${reportButton(q)}<span>自动保存</span></div><textarea placeholder="请输入答案内容" oninput="writeEssay(this.value)">${esc(run.answers[uid(q)]||'')}</textarea><div class="count" id="wc">${words(run.answers[uid(q)])} / ${q.limit||1000}</div></div><div class="essaytabs">${allQ().map((x,i)=>`<button class="${pos===i?'active':''}" onclick="move(${i})">问题${esc(x.id)}</button>`).join('')}</div></div></div>`}
 function writeEssay(v){if(!alive())return;run.answers[uid(cur())]=v;save();$('#wc').textContent=words(v)+' / '+(cur().limit||1000);$('#wc').classList.toggle('over',words(v)>(cur().limit||1000))}
 function refreshExamNav(){
  const navEl=$('.nav');if(!navEl)return;
  navEl.querySelectorAll('.num').forEach((b,i)=>{let q=allQ()[i];if(!q)return;b.classList.toggle('current',pos===i);b.classList.toggle('done',!!run.answers[uid(q)]);b.classList.toggle('flag',!!run.flags[uid(q)]);});
- let c=navEl.querySelector('.num.current');if(c){let r=c.getBoundingClientRect(),n=navEl.getBoundingClientRect();if(r.top<n.top||r.bottom>n.bottom)c.scrollIntoView({block:'nearest'})}
+ let c=navEl.querySelector('.num.current');if(c&&!navEl.closest('.nav-collapsed')){let r=c.getBoundingClientRect(),n=navEl.getBoundingClientRect();if(r.top<n.top||r.bottom>n.bottom)c.scrollIntoView({block:'nearest'})}
+}
+function sidebarSize(){return Math.max(120,Math.min(420,Number(load('sidebarWidth',205))||205))}
+function applySidebar(){
+ let shell=$('.exam.objective-shell');if(!shell)return;
+ let collapsed=!!load('sidebarCollapsed',false),w=sidebarSize();
+ shell.classList.toggle('nav-collapsed',collapsed);shell.style.setProperty('--nav-size',w+'px');
+ let b=shell.querySelector('.nav-toggle');if(b){b.textContent=collapsed?'»':'«';b.title=collapsed?'展开题号栏':'收起题号栏';b.setAttribute('aria-expanded',String(!collapsed))}
+}
+function toggleSidebar(){put('sidebarCollapsed',!load('sidebarCollapsed',false));applySidebar()}
+function resizeExamPane(e,type){
+ if(e.button!==0)return;e.preventDefault();const shell=$('.exam.objective-shell');if(!shell)return;
+ const split=shell.querySelector('.split'),start=e.clientX,initial=type==='nav'?sidebarSize():split?.querySelector('.materialpane')?.getBoundingClientRect().width;
+ if(type==='material'&&!initial)return;
+ const target=e.currentTarget;target.setPointerCapture(e.pointerId);document.body.classList.add('resizing-exam');
+ const drag=v=>{if(type==='nav'){let w=Math.max(120,Math.min(420,initial+v.clientX-start));shell.style.setProperty('--nav-size',w+'px');target.dataset.width=w}else{let ratio=Math.max(24,Math.min(76,100*(initial+v.clientX-start)/split.clientWidth));split.style.setProperty('--material-ratio',ratio+'%');target.dataset.width=ratio}};
+ const done=()=>{target.removeEventListener('pointermove',drag);target.removeEventListener('pointerup',done);target.removeEventListener('pointercancel',done);target.removeEventListener('lostpointercapture',done);document.body.classList.remove('resizing-exam');if(target.dataset.width){put(type==='nav'?'sidebarWidth':'materialRatio',Number(target.dataset.width));delete target.dataset.width}};
+ target.addEventListener('pointermove',drag);target.addEventListener('pointerup',done);target.addEventListener('pointercancel',done);target.addEventListener('lostpointercapture',done)
 }
 function renderExam(){
  const q=cur(),group=materialGroupKey(q),split=!!group;
  if(split)mat=Math.max(0,Math.min(mat,materials(q).length-1));
- const key=split?JSON.stringify([run.id,paper.id,group,mat]):'';
- const currentSplit=$('.exam .split'),right=currentSplit?.querySelector('.questionpane'),left=currentSplit?.querySelector('.materialpane');
- // Preserve the actual mounted DOM, including image elements, scroll offset and material marks.
- if(split&&currentSplit&&left&&right&&currentSplit.dataset.materialKey===key){
-   right.outerHTML=qbody(q);refreshExamNav();return;
+ if(kind==='objective'){
+   let shell=$('.exam.objective-shell'),key=JSON.stringify([run.id,paper.id]);
+   if(!shell||shell.dataset.runKey!==key){
+     app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam objective-shell" data-run-key="${esc(key)}"><div class="nav-shell"><div class="nav-head"><span>题号导航</span><button class="nav-toggle" onclick="toggleSidebar()" aria-label="收起或展开题号栏">«</button></div>${nav()}</div><div class="nav-resize" role="separator" aria-label="拖动调整题号栏宽度" onpointerdown="resizeExamPane(event,'nav')"></div><div class="objective-stage"><div class="split objective-split" hidden><div class="material-host"></div><div class="material-resize" role="separator" aria-label="拖动调整资料栏宽度" onpointerdown="resizeExamPane(event,'material')"></div><div class="right-host"></div></div><div class="single-host"></div></div></div></div>`;
+     shell=$('.exam.objective-shell');applySidebar();
+   }
+   let splitEl=shell.querySelector('.objective-split'),single=shell.querySelector('.single-host'),host=splitEl.querySelector('.material-host'),right=splitEl.querySelector('.right-host');
+   if(split){
+     single.hidden=true;splitEl.hidden=false;splitEl.style.setProperty('--material-ratio',Math.max(24,Math.min(76,Number(load('materialRatio',46))||46))+'%');
+     // Only replace material content when the selected group/tab changes. Keep recently visited panes mounted, even when hidden.
+     let mkey=JSON.stringify([group,mat]),current=[...host.children].find(el=>el.dataset.materialKey===mkey);
+     if(!current){let el=document.createElement('div');el.className='material-cache-entry';el.dataset.materialKey=mkey;el.innerHTML=materialPane(q);host.appendChild(el);current=el;while(host.children.length>8){let discard=[...host.children].find(x=>x!==current);if(!discard)break;discard.remove()}}
+     for(const el of host.children){let active=el===current;el.hidden=!active;let mt=el.querySelector('.materialtext');if(mt){if(active)mt.id='materialtext';else mt.removeAttribute('id')}}
+     if(right.dataset.question!==q.uid){right.innerHTML=qbody(q);right.dataset.question=q.uid}else{right.innerHTML=qbody(q)}
+   }else{
+     splitEl.hidden=true;single.hidden=false;single.innerHTML=qbody(q);
+     for(const el of host.children){el.hidden=true;el.querySelector('.materialtext')?.removeAttribute('id')}
+   }
+   refreshExamNav();return;
  }
- const navTop=$('.nav')?.scrollTop||0,oldMat=$('.materialscroll')?.scrollTop||0;
- app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam">${kind==='essay'?essayBody(q):nav()+(split?`<div class="split" data-material-key="${esc(key)}">${materialPane(q)}${qbody(q)}</div>`:qbody(q))}</div></div>`;
- if($('.nav')){$('.nav').scrollTop=navTop;refreshExamNav()}
- if(kind==='essay'&&$('.materialscroll'))$('.materialscroll').scrollTop=oldMat;
+ const oldMat=$('.materialscroll')?.scrollTop||0;
+ app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam">${essayBody(q)}</div></div>`;
+ if($('.materialscroll'))$('.materialscroll').scrollTop=oldMat;
 }
 
 function leaveExam(){save();dialog('返回首页','<p>已保存答案。计时不会暂停，返回相同试卷可继续。</p>','<button onclick="closeDialog()">继续作答</button><button class="blue" onclick="home()">返回首页</button>')}

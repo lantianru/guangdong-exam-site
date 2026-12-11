@@ -1,5 +1,6 @@
 'use strict';
 (() => {
+const release=document.currentScript?.dataset.release||'';
 const te=new TextEncoder(),td=new TextDecoder();
 const base64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let vaultKey=null,manifest=null,observer=null;
@@ -40,7 +41,7 @@ window.EXAM_VAULT.asset(k).then(blob=>{if(!el.isConnected)return;const url=URL.c
 };
 observer=new MutationObserver(records=>{for(const r of records)for(const el of r.addedNodes){if(el.nodeType!==1)continue;hydrate(el);el.querySelectorAll?.('img[data-vault]').forEach(hydrate);}});
 observer.observe(document.body,{childList:true,subtree:true});
-const script=document.createElement('script');script.src='app.js';script.onload=()=>{};script.onerror=()=>{root.textContent='网页程序加载失败，请刷新重试。';};document.body.appendChild(script);
+const script=document.createElement('script');script.src='app.js?v='+encodeURIComponent(release);script.onload=()=>{};script.onerror=()=>{root.textContent='网页程序加载失败，请刷新重试。';};document.body.appendChild(script);
 status().textContent='已解锁，正在打开考试系统…';
 }catch(err){vaultKey=null;manifest=null;status().textContent=err.name==='OperationError'?'密码不正确，或加密文件完整性校验失败。':err.message;button.disabled=false;}
 }

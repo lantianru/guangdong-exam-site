@@ -42,4 +42,31 @@ body,button,input,textarea,select,.num,.qbadge,.status,.footnote,.count,.highlig
 .question-figure .exam-image-frame{margin:8px 0 12px}
 .question-figure .image-tools{margin-top:4px}
 </style>
-<script src="vault.js"></script></body></html>
+<style>
+/* Compact question diagrams; large charts only in the material pane. */
+.questionpane.compact-question .question-figure{--figure-width:260px;--figure-height:180px}
+.questionpane.compact-question .figure-logic{--figure-width:470px;--figure-height:225px}
+.questionpane.compact-question .figure-science{--figure-width:360px;--figure-height:220px}
+.questionpane.compact-question .question-figure .figure-preview{width:auto!important;height:auto!important;max-width:min(100%,var(--figure-width))!important;max-height:var(--figure-height)!important}
+.questionpane.compact-question .exam-image-frame .qimage{width:auto!important;max-width:min(100%,360px)!important;max-height:240px!important}
+.questionpane.compact-question .exam-image-frame .question-preview{width:auto!important;max-width:min(100%,660px)!important;max-height:none!important}
+.questionpane.compact-question .exam-image-frame .pdfpreview{width:min(100%,660px)!important}
+.questionpane.data-question .question-preview{width:min(100%,650px)!important}
+.materialscroll .exam-image-frame .qimage,.materialscroll .exam-image-frame .figure-preview,.materialscroll .exam-image-frame .pdfpreview{width:100%!important;height:auto!important;max-width:100%!important;max-height:none!important}
+.objective-shell{--nav-size:205px}
+.nav-shell{width:var(--nav-size);min-width:0;flex-shrink:0;display:flex;flex-direction:column;background:#fff}
+.nav-head{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-bottom:1px solid #e0e6eb;font-size:13px;white-space:nowrap}
+.nav-head button{padding:2px 8px;min-height:26px;font-size:16px}
+.nav-shell .nav{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box;flex:1;overflow-y:auto}
+.nav-shell .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(28px,1fr));gap:6px}
+.nav-resize,.material-resize{width:6px;flex-shrink:0;cursor:col-resize;background:#e1e7ef;touch-action:none}
+.nav-resize:hover,.material-resize:hover{background:#477fe0}
+.nav-collapsed .nav-shell{width:36px}.nav-collapsed .nav-head{padding:7px 2px;justify-content:center}.nav-collapsed .nav-head span,.nav-collapsed .nav-shell .nav,.nav-collapsed .nav-resize{display:none}
+.objective-stage{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.objective-stage [hidden]{display:none!important}
+.objective-split{display:flex!important;flex:1;min-width:0;min-height:0}
+.material-host{width:var(--material-ratio,46%);min-width:0;min-height:0;flex-shrink:0;display:flex}
+.material-cache-entry,.right-host,.single-host{min-width:0;min-height:0;flex:1;display:flex;flex-direction:column}
+.material-cache-entry .materialpane,.right-host .questionpane,.single-host .questionpane{flex:1;min-height:0;min-width:0}
+.resizing-exam,.resizing-exam *{cursor:col-resize!important;user-select:none!important}
+</style><script src="vault.js?v=f39f8377b7ea" data-release="f39f8377b7ea"></script></body></html>
