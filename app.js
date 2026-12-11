@@ -15,7 +15,8 @@ const linkedPDF=new Set(window.EXAM_VAULT.available||[]);
 const pdfCount=()=>linkedPDF.size;
 async function refreshSources(){}
 function pdfManage(){const qs=bank.flatMap(p=>p.objective?.questions||[]),ready=qs.filter(q=>q.webText||linkedPDF.has(q.scanId)).length,a=window.EXAM_VAULT.audit||{},flags=a.flags||{},counts=a.counts||{};dialog('题库状态与质检',`<p>客观题可用：${ready} / ${qs.length}；完整原卷：${pdfCount()} / ${Object.keys(scans).length}。</p><p>已执行结构检查：客观题 ${counts.objective??'—'} 道、申论 ${counts.essay??'—'} 道。</p><p>源资料修正：${a.correctedMultipleChoice||0} 道多选题、${a.correctedMaterialGroups||0} 组资料分析材料。</p><p>独立练习质量检查：${a.drillQuality?.counts?.checked??'—'} 道；通过 ${a.drillQuality?.counts?.ready??'—'} 道；待拆分或核对 ${a.drillQuality?.counts?.pending??'—'} 道。</p><p>待复核项（同一题可能有多项）：</p>${Object.entries(flags).map(([k,v])=>`<p>${esc(k)}：${v} 道</p>`).join('')||'<p>未发现结构异常。</p>'}<p class="muted">结构检查不等于逐题人工校对。扫描题、公式和答案仍需结合原资料复核。</p>`)}
-function rawVaultImg(key,cl='qimage',alt='原题截图'){return window.EXAM_VAULT.has(key)?`<img class="${cl}" data-vault="${esc(key)}" alt="${esc(alt)}" draggable="false">`:'<p class="muted">此原题资源尚未内置。</p>'}
+function fitLogicFigure(el){if(!el.closest('.question-figure.figure-logic')||!el.naturalWidth||!el.naturalHeight)return;const w=el.naturalWidth,h=el.naturalHeight;const prior=Math.min(w,705,338*w/h);el.style.setProperty('--logic-image-width',Math.round(prior*1.5)+'px');}
+function rawVaultImg(key,cl='qimage',alt='原题截图'){return window.EXAM_VAULT.has(key)?`<img class="${cl}" data-vault="${esc(key)}" alt="${esc(alt)}" draggable="false"${cl==='figure-preview'?' onload="fitLogicFigure(this)"':''}>`:'<p class="muted">此原题资源尚未内置。</p>'}
 function pdfFrame(id,p){return vaultImg('page/'+id+'/'+Math.max(1,p||1),'pdfpreview','原卷第 '+p+' 页')}
 
 function vaultImg(key,cl='qimage',alt='原题截图'){
@@ -122,13 +123,21 @@ function originalPanel(q,exam=true){
  const extra=q.materialPages?.length&&!hasMaterial?`<details ${exam?'open':''} class="noticebox"><summary>资料分析材料</summary>${q.materialPages.map(n=>pdfFrame(q.scanId,n)).join('')}</details>`:'';
  return `${extra}<div id="scanbox">${window.EXAM_VAULT.has(key)?vaultImg(key,'question-preview','第 '+q.id+' 题'):`<div class="noticebox">此题尚未独立拆分，原页仅供核对。</div>${pdfFrame(q.scanId,min)}`}${exam?`<div class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}</div>`;
 }
+function questionText(v){
+ const text=String(v??''),re=/([（(])[ \t\u3000\n]*([）)])/g;let out='',last=0;
+ for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+'<span class="answer-blank">'+esc(m[1]+'  '+m[2])+'</span>';last=m.index+m[0].length;}
+ return out+esc(text.slice(last));
+}
+function questionParagraphs(v){
+ return String(v??'').replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line)+'</p>').join('');
+}
 function prompt(q,exam=true){
- if(!q.webText){let recovered=q.ocrStem?'<details class="noticebox"><summary>识别文字（公式、图形以原图为准）</summary><div class="stem">'+esc(q.ocrStem)+'</div><div class="options">'+(q.ocrOptions||[]).map((v,i)=>'<div class="option"><span>'+abc[i]+'.</span><span>'+esc(v)+'</span></div>').join('')+'</div></details>':'';return originalPanel(q,exam)+recovered;}
+ if(!q.webText){let recovered=q.ocrStem?'<details class="noticebox"><summary>识别文字（公式、图形以原图为准）</summary><div class="stem">'+questionParagraphs(q.ocrStem)+'</div><div class="options">'+(q.ocrOptions||[]).map((v,i)=>'<div class="option"><span>'+abc[i]+'.</span><span>'+questionText(v)+'</span></div>').join('')+'</div></details>':'';return originalPanel(q,exam)+recovered;}
  let stem=(q.stem||'').replace(/([（(])[ \t\u3000\n]+([）)])/g,'$1  $2');
  let figureSize=category(q)==='图形推理'?'figure-logic':category(q)==='科学推理'?'figure-science':category(q)==='资料分析'?'figure-data':'figure-small';
  let figures=q.figureKey?`<div class="question-figure ${figureSize}">${vaultImg(q.figureKey,'figure-preview','本题图形或公式')}</div>`:'';
- let options=q.options?.some(x=>!String(x).startsWith('见原'))?`<div class="options">${q.options.map((o,i)=>`<div class="option"><span>${abc[i]}.</span><span>${esc(typeof o==='string'?o:o.text)}</span></div>`).join('')}</div>`:'';
- return `${q.ocrCandidate?'<p class="muted">扫描识别文字 · 如有疑问可查看原页或标记有误。</p>':''}${stem?`<div class="stem">${stem.split(/\n/).map(p=>`<p>${esc(p)}</p>`).join('')}</div>`:''}${figures}${options}${exam&&q.scanId&&linkedPDF.has(q.scanId)?`<div id="scanbox" class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}`;
+ let options=q.options?.some(x=>!String(x).startsWith('见原'))?`<div class="options">${q.options.map((o,i)=>`<div class="option"><span>${abc[i]}.</span><span>${questionText(typeof o==='string'?o:o.text)}</span></div>`).join('')}</div>`:'';
+ return `${q.ocrCandidate?'<p class="muted">扫描识别文字 · 如有疑问可查看原页或标记有误。</p>':''}${stem?`<div class="stem">${questionParagraphs(stem)}</div>`:''}${figures}${options}${exam&&q.scanId&&linkedPDF.has(q.scanId)?`<div id="scanbox" class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}`;
 }
 
 
@@ -161,7 +170,7 @@ function materialMarkup(m,rs=[]){
 }
 function marked(m){return materialMarkup(m,run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]||[])}
 function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="fontChange(1)">+</button><button onclick="fontChange(-1)">−</button></div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m?`<div class="highlightbar"><button class="swatch clear-swatch" onclick="highlight('')" title="取消选中文字高亮"></button>${COLORS.map(c=>`<button class="swatch" style="background:${c}" onmousedown="event.preventDefault()" onclick="highlight('${c}')" title="高亮选中文字"></button>`).join('')}<button class="mini" onmousedown="event.preventDefault()" onclick="highlight('')">橡皮</button><button class="mini" onclick="clearMarks()">清除</button></div>`:''}</div>`}
-function switchMat(i){if(!alive())return;mat=i;save();renderExam();let active=$('.material-cache-entry:not([hidden]) .materialscroll')||$('.materialscroll');if(active)active.scrollTop=0}function highlight(c){if(!alive())return;let e=$('#materialtext'),s=getSelection();if(!e||!s.rangeCount||s.isCollapsed)return;let r=s.getRangeAt(0);if(!e.contains(r.startContainer)||!e.contains(r.endContainer))return;let a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);let st=a.toString().length,m=materials(cur())[mat];(run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]??=[]).push({a:st,b:st+r.toString().length,c});save();e.innerHTML=marked(m);s.removeAllRanges()}
+function switchMat(i){if(!alive()||mat===i)return;mat=i;save();renderExam();if(kind!=='objective'){let active=$('.materialscroll');if(active)active.scrollTop=0}}function highlight(c){if(!alive())return;let e=$('#materialtext'),s=getSelection();if(!e||!s.rangeCount||s.isCollapsed)return;let r=s.getRangeAt(0);if(!e.contains(r.startContainer)||!e.contains(r.endContainer))return;let a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);let st=a.toString().length,m=materials(cur())[mat];(run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]??=[]).push({a:st,b:st+r.toString().length,c});save();e.innerHTML=marked(m);s.removeAllRanges()}
 function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){delete run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id];save();$('#materialtext').innerHTML=marked(m)}}
 function essayBody(q){return `<div class="split">${materialPane(q)}<div class="essayright"><div class="essayprompt"><strong>问题${esc(q.id)}：</strong>${esc(q.stem)}</div><div class="essaywrite"><div class="savebar"><button onclick="save()">保存</button>${reportButton(q)}<span>自动保存</span></div><textarea placeholder="请输入答案内容" oninput="writeEssay(this.value)">${esc(run.answers[uid(q)]||'')}</textarea><div class="count" id="wc">${words(run.answers[uid(q)])} / ${q.limit||1000}</div></div><div class="essaytabs">${allQ().map((x,i)=>`<button class="${pos===i?'active':''}" onclick="move(${i})">问题${esc(x.id)}</button>`).join('')}</div></div></div>`}
 function writeEssay(v){if(!alive())return;run.answers[uid(cur())]=v;save();$('#wc').textContent=words(v)+' / '+(cur().limit||1000);$('#wc').classList.toggle('over',words(v)>(cur().limit||1000))}
@@ -180,7 +189,7 @@ function applySidebar(){
 function toggleSidebar(){put('sidebarCollapsed',!load('sidebarCollapsed',false));applySidebar()}
 function resizeExamPane(e,type){
  if(e.button!==0)return;e.preventDefault();const shell=$('.exam.objective-shell');if(!shell)return;
- const split=shell.querySelector('.split'),start=e.clientX,initial=type==='nav'?sidebarSize():split?.querySelector('.materialpane')?.getBoundingClientRect().width;
+ const split=shell.querySelector('.split'),start=e.clientX,initial=type==='nav'?sidebarSize():(split?.querySelector('.material-cache-entry:not([hidden]) .materialpane')||split?.querySelector('.materialpane'))?.getBoundingClientRect().width;
  if(type==='material'&&!initial)return;
  const target=e.currentTarget;target.setPointerCapture(e.pointerId);document.body.classList.add('resizing-exam');
  const drag=v=>{if(type==='nav'){let w=Math.max(120,Math.min(420,initial+v.clientX-start));shell.style.setProperty('--nav-size',w+'px');target.dataset.width=w}else{let ratio=Math.max(24,Math.min(76,100*(initial+v.clientX-start)/split.clientWidth));split.style.setProperty('--material-ratio',ratio+'%');target.dataset.width=ratio}};
