@@ -29,4 +29,17 @@ body,button,input,textarea,select,.num,.qbadge,.status,.footnote,.count,.highlig
 .original-page-dialog .exam-image-frame .pdfpreview{width:min(100%,1100px)!important;height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important;object-fit:contain!important;margin:12px auto}
 .original-page-dialog .image-tools{justify-content:center}
 .original-page-dialog .scanbar{position:sticky;top:0;background:#fff;z-index:1;padding:8px 0}
-</style><script src="vault.js"></script></body></html>
+</style>
+<style>
+/* Scale standalone diagrams independently from reading charts and full-page scans. */
+.question-figure{--figure-width:340px;--figure-height:245px;min-width:0;max-width:100%}
+.question-figure.figure-logic{--figure-width:620px;--figure-height:300px}
+.question-figure.figure-science{--figure-width:480px;--figure-height:280px}
+.question-figure.figure-data{--figure-width:100%;--figure-height:none}
+.question-figure .exam-image-frame .figure-preview{width:auto;height:auto;max-width:min(100%,var(--figure-width));max-height:var(--figure-height);object-fit:contain;margin:8px 0}
+.question-figure.figure-data .exam-image-frame .figure-preview{width:100%;max-width:100%;max-height:none}
+.materialscroll .exam-image-frame .figure-preview,.review-material .exam-image-frame .figure-preview{width:100%;max-width:100%;height:auto;max-height:none}
+.question-figure .exam-image-frame{margin:8px 0 12px}
+.question-figure .image-tools{margin-top:4px}
+</style>
+<script src="vault.js"></script></body></html>

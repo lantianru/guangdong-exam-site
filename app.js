@@ -113,7 +113,8 @@ function originalPanel(q,exam=true){
 function prompt(q,exam=true){
  if(!q.webText)return originalPanel(q,exam);
  let stem=q.stem||'';
- let figures=q.figureKey?vaultImg(q.figureKey,'figure-preview','本题图形或公式'):'';
+ let figureSize=category(q)==='图形推理'?'figure-logic':category(q)==='科学推理'?'figure-science':category(q)==='资料分析'?'figure-data':'figure-small';
+ let figures=q.figureKey?`<div class="question-figure ${figureSize}">${vaultImg(q.figureKey,'figure-preview','本题图形或公式')}</div>`:'';
  let options=q.options?.some(x=>!String(x).startsWith('见原'))?`<div class="options">${q.options.map((o,i)=>`<div class="option"><span>${abc[i]}.</span><span>${esc(typeof o==='string'?o:o.text)}</span></div>`).join('')}</div>`:'';
  return `${stem?`<div class="stem">${stem.split(/\n/).map(p=>`<p>${esc(p)}</p>`).join('')}</div>`:''}${figures}${options}${exam&&q.scanId&&linkedPDF.has(q.scanId)?`<div id="scanbox" class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}`;
 }
