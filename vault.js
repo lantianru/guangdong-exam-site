@@ -32,7 +32,7 @@ async function cachedAsset(k){
  const task=(async()=>{let blob=new Blob([await decrypt(f.path,k)],{type:f.mime});if(blob.size<=maxBytes){assetCache.set(k,blob);assetBytes+=blob.size;while(assetBytes>maxBytes||assetCache.size>maxEntries){let first=assetCache.keys().next().value;assetBytes-=assetCache.get(first).size;assetCache.delete(first)}}return blob;})();
  assetPending.set(k,task);try{return await task}finally{assetPending.delete(k)}
 }
-window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,asset:cachedAsset};
+window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,audit:manifest.audit,asset:cachedAsset};
 const hydrate=el=>{
 if(!el.matches?.('img[data-vault]')||el.dataset.vaultLoading)return;
 el.dataset.vaultLoading='1';const k=el.dataset.vault;
