@@ -15,8 +15,22 @@ const linkedPDF=new Set(window.EXAM_VAULT.available||[]);
 const pdfCount=()=>linkedPDF.size;
 async function refreshSources(){}
 function pdfManage(){const qs=bank.flatMap(p=>p.objective?.questions||[]),ready=qs.filter(q=>q.webText||linkedPDF.has(q.scanId)).length,a=window.EXAM_VAULT.audit||{},flags=a.flags||{},counts=a.counts||{};dialog('题库状态与质检',`<p>客观题可用：${ready} / ${qs.length}；完整原卷：${pdfCount()} / ${Object.keys(scans).length}。</p><p>已执行结构检查：客观题 ${counts.objective??'—'} 道、申论 ${counts.essay??'—'} 道。</p><p>源资料修正：${a.correctedMultipleChoice||0} 道多选题、${a.correctedMaterialGroups||0} 组资料分析材料。</p><p>独立练习质量检查：${a.drillQuality?.counts?.checked??'—'} 道；通过 ${a.drillQuality?.counts?.ready??'—'} 道；待拆分或核对 ${a.drillQuality?.counts?.pending??'—'} 道。</p><p>待复核项（同一题可能有多项）：</p>${Object.entries(flags).map(([k,v])=>`<p>${esc(k)}：${v} 道</p>`).join('')||'<p>未发现结构异常。</p>'}<p class="muted">结构检查不等于逐题人工校对。扫描题、公式和答案仍需结合原资料复核。</p>`)}
-function fitLogicFigure(el){if(!el.closest('.question-figure.figure-logic')||!el.naturalWidth||!el.naturalHeight)return;const w=el.naturalWidth,h=el.naturalHeight;const prior=Math.min(w,705,338*w/h);el.style.setProperty('--logic-image-width',Math.round(prior*1.5)+'px');}
-function rawVaultImg(key,cl='qimage',alt='原题截图'){return window.EXAM_VAULT.has(key)?`<img class="${cl}" data-vault="${esc(key)}" alt="${esc(alt)}" draggable="false"${cl==='figure-preview'?' onload="fitLogicFigure(this)"':''}>`:'<p class="muted">此原题资源尚未内置。</p>'}
+function fitQuestionImage(el){
+ if(!el.closest('.scale-question-media')||!el.naturalWidth||!el.naturalHeight)return;
+ const w=el.naturalWidth,h=el.naturalHeight;
+ let limits;
+ if(el.classList.contains('figure-preview')){
+   limits=el.closest('.figure-logic')?[705,338]:el.closest('.figure-science')?[540,330]:[390,270];
+ }else if(el.classList.contains('question-preview'))limits=[660,Infinity];
+ else if(el.classList.contains('qimage'))limits=[540,360];
+ else return;
+ const prior=Math.min(w,limits[0],limits[1]*w/h);
+ el.style.setProperty('width','min(100%, '+Math.round(prior*1.5)+'px)','important');
+ el.style.setProperty('max-width','100%','important');
+ el.style.setProperty('height','auto','important');
+ el.style.setProperty('max-height','none','important');
+}
+function rawVaultImg(key,cl='qimage',alt='原题截图'){return window.EXAM_VAULT.has(key)?`<img class="${cl}" data-vault="${esc(key)}" alt="${esc(alt)}" draggable="false"${['figure-preview','question-preview','qimage'].includes(cl)?' onload="fitQuestionImage(this)"':''}>`:'<p class="muted">此原题资源尚未内置。</p>'}
 function pdfFrame(id,p){return vaultImg('page/'+id+'/'+Math.max(1,p||1),'pdfpreview','原卷第 '+p+' 页')}
 
 function vaultImg(key,cl='qimage',alt='原题截图'){
@@ -118,7 +132,7 @@ function examScan(p){if(!alive())return;let q=cur();scanpage=Math.max(q.scanPage
 function originalPanel(q,exam=true){
  let min=q.scanPage||1,max=q.scanEndPage||min,key='question/'+q.uid;
  if(!q.scanId||!linkedPDF.has(q.scanId))return '<p class="muted">原题尚未内置。</p>';
- if(q.pageMode&&!window.EXAM_VAULT.has(key)||q.drillIssues?.some(x=>['多题共用同一截图','疑似整页截图','超长截图边界待核对'].includes(x)))return exam?`<div class="noticebox">第 ${esc(q.id)} 题尚未独立拆分，请对照原卷作答（此题不参加新随机练习）。</div><div id="scanbox">${scanBar(q.scanId,scanpage,min,max,'examScan')}</div>`:Array.from({length:Math.min(5,max-min+1)},(_,i)=>pdfFrame(q.scanId,min+i)).join('');
+ if(q.pageMode&&!window.EXAM_VAULT.has(key)||q.drillIssues?.some(x=>['多题共用同一截图','疑似整页截图','超长截图边界待核对','原题边界疑似串题','原题选项边界疑似缺失'].includes(x)))return exam?`<div class="noticebox">第 ${esc(q.id)} 题尚未独立拆分，请对照原卷作答（此题不参加新随机练习）。</div><div id="scanbox">${scanBar(q.scanId,scanpage,min,max,'examScan')}</div>`:Array.from({length:Math.min(5,max-min+1)},(_,i)=>pdfFrame(q.scanId,min+i)).join('');
  const hasMaterial=!!index.get(q.uid)?.p.objective?.materials?.length&&category(q)==='资料分析';
  const extra=q.materialPages?.length&&!hasMaterial?`<details ${exam?'open':''} class="noticebox"><summary>资料分析材料</summary>${q.materialPages.map(n=>pdfFrame(q.scanId,n)).join('')}</details>`:'';
  return `${extra}<div id="scanbox">${window.EXAM_VAULT.has(key)?vaultImg(key,'question-preview','第 '+q.id+' 题'):`<div class="noticebox">此题尚未独立拆分，原页仅供核对。</div>${pdfFrame(q.scanId,min)}`}${exam?`<div class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}</div>`;
@@ -132,6 +146,10 @@ function questionParagraphs(v){
  return String(v??'').replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line)+'</p>').join('');
 }
 function prompt(q,exam=true){
+ const body=promptContent(q,exam);
+ return category(q)==='资料分析'?body:'<div class="scale-question-media">'+body+'</div>';
+}
+function promptContent(q,exam=true){
  if(!q.webText){let recovered=q.ocrStem?'<details class="noticebox"><summary>识别文字（公式、图形以原图为准）</summary><div class="stem">'+questionParagraphs(q.ocrStem)+'</div><div class="options">'+(q.ocrOptions||[]).map((v,i)=>'<div class="option"><span>'+abc[i]+'.</span><span>'+questionText(v)+'</span></div>').join('')+'</div></details>':'';return originalPanel(q,exam)+recovered;}
  let stem=(q.stem||'').replace(/([（(])[ \t\u3000\n]+([）)])/g,'$1  $2');
  let figureSize=category(q)==='图形推理'?'figure-logic':category(q)==='科学推理'?'figure-science':category(q)==='资料分析'?'figure-data':'figure-small';
