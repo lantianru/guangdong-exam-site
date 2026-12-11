@@ -1,1 +1,1 @@
-{"version": 1, "kdf": "PBKDF2-SHA256", "iterations": 600000, "cipher": "AES-256-GCM", "salt": "hd5rw0v5Bg1e37fhCrjw/g==", "payload": "vault/bank.bin"}
+{"version": 1, "kdf": "PBKDF2-SHA256", "iterations": 600000, "cipher": "AES-256-GCM", "salt": "NceGWVYssK9MisI6bNxLYA==", "payload": "vault/bank.bin"}
