@@ -3,7 +3,7 @@
 const release=document.currentScript?.dataset.release||'';
 const te=new TextEncoder(),td=new TextDecoder();
 const base64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-let vaultKey=null,manifest=null,observer=null;
+let vaultKey=null,manifest=null,observer=null,assetVersion='';
 const root=document.querySelector('#app');
 const status=()=>document.querySelector('#vault-status');
 const userSlot='gd-exam-v3:user',sessionSlot='gd-exam-v3:vault-session';
@@ -31,6 +31,7 @@ async function readMeta(){
 }
 async function readManifest(meta){
  manifest=JSON.parse(td.decode(await decrypt(meta.payload,'bank-v1')));
+ assetVersion=String(meta.salt);
  if(!Array.isArray(manifest.bank)||!manifest.scans||!manifest.assets)throw Error('题库格式异常');
 }
 async function restoreSession(){
@@ -45,8 +46,18 @@ function gate(){
 root.innerHTML='<div class="login"><h1>广东省2027年度选调优秀大学毕业生笔试</h1><div class="wave"><div class="seat">机位号：<span>111</span></div><form class="loginbox" id="vault-form"><h2>考生登录 <small>Login</small></h2><div class="field"><label>账号：</label><input id="vault-user" autocomplete="username" placeholder="请输入账号" maxlength="60"></div><div class="field"><label>密码：</label><input id="vault-password" type="password" autocomplete="current-password" placeholder="输入题库解密密码" required></div><p id="vault-status" class="notice" role="status"></p><div class="loginbuttons"><button class="orange" type="submit">登录</button></div><p class="loginhint">密码仅在浏览器内用于解密，不上传。当前标签页刷新可恢复登录；退出、会话过期或题库更新后需重新解锁。</p></form><div class="bottomwave"></div></div></div>';
 document.querySelector('#vault-form').addEventListener('submit',unlock);
 }
-async function bytes(path){const res=await fetch(new URL(path,document.baseURI),{cache:'no-store'});if(!res.ok)throw Error('题库文件暂不可用（'+res.status+'）');return new Uint8Array(await res.arrayBuffer());}
-async function decrypt(path,aad){const blob=await bytes(path);if(blob.length<29)throw Error('文件损坏');return await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.subarray(0,12),additionalData:te.encode(aad)},vaultKey,blob.subarray(12));}
+async function bytes(path,version='',low=false,reload=false){
+ const url=new URL(path,document.baseURI);
+ if(version)url.searchParams.set('v',version);
+ // Only ciphertext may enter the normal HTTP cache. New vault salt = new cache key.
+ const res=await fetch(url,{cache:version?(reload?'reload':'force-cache'):'no-store',priority:low?'low':'high'});
+ if(!res.ok)throw Error('题库文件暂不可用（'+res.status+'）');
+ return new Uint8Array(await res.arrayBuffer());
+}
+async function decrypt(path,aad,version='',low=false){
+ const decode=async reload=>{const blob=await bytes(path,version,low,reload);if(blob.length<29)throw Error('文件损坏');return await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.subarray(0,12),additionalData:te.encode(aad)},vaultKey,blob.subarray(12));};
+ try{return await decode(false)}catch(e){if(version&&e.name==='OperationError')return await decode(true);throw e;}
+}
 async function unlock(e){
 e.preventDefault();
 const button=e.currentTarget.querySelector('button'),input=document.querySelector('#vault-password');button.disabled=true;status().textContent='正在解锁…';
@@ -64,14 +75,35 @@ function openExam(user){
 window.BUILTIN_BANK=manifest.bank;window.SCAN_LIBRARY=manifest.scans;sessionStorage.setItem(userSlot,user);
 // Session-only bounded cache: no plaintext is written to disk or persistent browser storage.
 const assetCache=new Map(),assetPending=new Map();let assetBytes=0;const maxBytes=64*1024*1024,maxEntries=96;
-async function cachedAsset(k){
+async function cachedAsset(k,low=false){
  if(assetCache.has(k)){let blob=assetCache.get(k);assetCache.delete(k);assetCache.set(k,blob);return blob;}
  if(assetPending.has(k))return assetPending.get(k);
  const f=manifest.assets[k];if(!f)throw Error('题图尚未内置');
- const task=(async()=>{let blob=new Blob([await decrypt(f.path,k)],{type:f.mime});if(blob.size<=maxBytes){assetCache.set(k,blob);assetBytes+=blob.size;while(assetBytes>maxBytes||assetCache.size>maxEntries){let first=assetCache.keys().next().value;assetBytes-=assetCache.get(first).size;assetCache.delete(first)}}return blob;})();
+ const task=(async()=>{let blob=new Blob([await decrypt(f.path,k,assetVersion,low)],{type:f.mime});if(!preloadStopped&&blob.size<=maxBytes){assetCache.set(k,blob);assetBytes+=blob.size;while(assetBytes>maxBytes||assetCache.size>maxEntries){let first=assetCache.keys().next().value;assetBytes-=assetCache.get(first).size;assetCache.delete(first)}}return blob;})();
  assetPending.set(k,task);try{return await task}finally{assetPending.delete(k)}
 }
-window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,audit:manifest.audit,asset:cachedAsset,lock:dropSession};
+let preloadQueue=[],preloadActive=0,preloadTimer=null,preloadStopped=false;
+function pumpPreload(){
+ if(preloadStopped)return;
+ while(preloadActive<2&&preloadQueue.length){
+  const k=preloadQueue.shift();if(assetCache.has(k)||assetPending.has(k))continue;
+  preloadActive++;
+  cachedAsset(k,true).catch(()=>{}).finally(()=>{preloadActive--;pumpPreload()});
+ }
+}
+function prefetch(keys){
+ if(preloadStopped)return;
+ // A navigation replaces stale queued requests; visible images use the existing
+ // deduplicated foreground path and do not wait for these two background slots.
+ preloadQueue=[...new Set(keys)].filter(k=>Object.hasOwn(manifest.assets,k)&&!assetCache.has(k)&&!assetPending.has(k)).slice(0,10);
+ clearTimeout(preloadTimer);
+ if(preloadQueue.length)preloadTimer=setTimeout(pumpPreload,100);
+}
+async function lock(){
+ preloadStopped=true;preloadQueue=[];clearTimeout(preloadTimer);
+ assetCache.clear();assetBytes=0;await dropSession();
+}
+window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,audit:manifest.audit,asset:cachedAsset,prefetch,lock};
 const hydrate=el=>{
 if(!el.matches?.('img[data-vault]')||el.dataset.vaultLoading)return;
 el.dataset.vaultLoading='1';const k=el.dataset.vault;
