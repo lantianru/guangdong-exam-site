@@ -51,12 +51,12 @@ async function bytes(path,version='',low=false,reload=false){
  if(version)url.searchParams.set('v',version);
  // Only ciphertext may enter the normal HTTP cache. New vault salt = new cache key.
  const res=await fetch(url,{cache:version?(reload?'reload':'force-cache'):'no-store',priority:low?'low':'high'});
- if(!res.ok)throw Error('题库文件暂不可用（'+res.status+'）');
+ if(!res.ok){const err=Error('题库文件暂不可用（'+res.status+'）');err.httpStatus=res.status;throw err;}
  return new Uint8Array(await res.arrayBuffer());
 }
 async function decrypt(path,aad,version='',low=false){
  const decode=async reload=>{const blob=await bytes(path,version,low,reload);if(blob.length<29)throw Error('文件损坏');return await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.subarray(0,12),additionalData:te.encode(aad)},vaultKey,blob.subarray(12));};
- try{return await decode(false)}catch(e){if(version&&e.name==='OperationError')return await decode(true);throw e;}
+ try{return await decode(false)}catch(e){if(version&&(e.name==='OperationError'||e.httpStatus===404||e.httpStatus>=500||e.name==='TypeError'))return await decode(true);throw e;}
 }
 async function unlock(e){
 e.preventDefault();
@@ -104,10 +104,29 @@ async function lock(){
  assetCache.clear();assetBytes=0;await dropSession();
 }
 window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,audit:manifest.audit,asset:cachedAsset,prefetch,lock};
+let metaCheck=null;
+async function assetFailureReason(err){
+ if(!metaCheck)metaCheck=readMeta().then(meta=>String(meta.salt)!==assetVersion).catch(()=>false).finally(()=>{metaCheck=null});
+ if(await metaCheck)return {updated:true,text:'题库已更新，当前页面的解密会话属于旧版本。刷新并重新解锁后可继续，答题记录不会清除。'};
+ return {updated:false,text:err?.name==='OperationError'?'图片解密校验失败，请重试。':err?.httpStatus===404?'本版本的图片文件未找到，请重试或标记有误。':'图片暂时无法加载，请重试。'};
+}
 const hydrate=el=>{
 if(!el.matches?.('img[data-vault]')||el.dataset.vaultLoading)return;
+el.parentElement?.querySelector('.vault-image-error')?.remove();
 el.dataset.vaultLoading='1';const k=el.dataset.vault;
-window.EXAM_VAULT.asset(k).then(blob=>{if(!el.isConnected)return;const url=URL.createObjectURL(blob);el.addEventListener('load',()=>URL.revokeObjectURL(url),{once:true});el.addEventListener('error',()=>URL.revokeObjectURL(url),{once:true});el.src=url;}).catch(()=>{el.alt='原题图片无法加载或尚未内置';el.style.minHeight='30px';});
+const fail=async err=>{
+ if(!el.isConnected)return;delete el.dataset.vaultLoading;
+ const reason=await assetFailureReason(err);if(!el.isConnected)return;
+ el.alt='图片加载失败';el.style.minHeight='30px';
+ const old=el.parentElement?.querySelector('.vault-image-error');if(old)old.remove();
+ const box=document.createElement('div');box.className='vault-image-error';box.setAttribute('role','status');
+ const message=document.createElement('span');message.textContent=reason.text;box.append(message);
+ const button=document.createElement('button');button.type='button';button.className='mini';
+ button.textContent=reason.updated?'刷新并重新解锁':'重新加载图片';
+ button.onclick=()=>{if(reason.updated){location.reload();return}box.remove();hydrate(el);};
+ box.append(button);el.after(box);
+};
+window.EXAM_VAULT.asset(k).then(blob=>{if(!el.isConnected)return;const url=URL.createObjectURL(blob);el.addEventListener('load',()=>URL.revokeObjectURL(url),{once:true});el.addEventListener('error',()=>{URL.revokeObjectURL(url);const cached=assetCache.get(k);if(cached){assetCache.delete(k);assetBytes-=cached.size}fail(Error('图像解码失败'));},{once:true});el.src=url;}).catch(fail);
 };
 observer=new MutationObserver(records=>{for(const r of records)for(const el of r.addedNodes){if(el.nodeType!==1)continue;hydrate(el);el.querySelectorAll?.('img[data-vault]').forEach(hydrate);}});
 observer.observe(document.body,{childList:true,subtree:true});
