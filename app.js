@@ -93,7 +93,9 @@ function save(){if(!paper||!run||run.finished)return;run.pos=pos;run.mat=mat;run
 function alive(){if(!run||run.finished)return false;if(run.end&&Date.now()>=run.end){finish(true);return false}return true}
 function begin(){closeDialog();mode='exam';save();renderExam();stop();timer=setInterval(tick,200);tick()}
 function tick(){if(mode!=='exam'||!run||run.finished)return;if(run.end&&Date.now()>=run.end){finish(true);return}let e=$('#timer');if(e)e.textContent=clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}
-function move(i){if(!alive()||i<0||i>=allQ().length)return;let old=cur();run.pages[uid(old)]=scanpage;pos=i;mat=0;scanpage=run.pages[uid(cur())]|| (cur().pageMode&&old.scanId===cur().scanId?Math.min(cur().scanEndPage||Infinity,Math.max(cur().scanPage||1,scanpage)):cur().scanPage||1);save();renderExam()}
+function materialGroupKey(q){if(kind!=='objective'||category(q)!=='资料分析')return '';let ms=materials(q);if(!ms.length)return '';let origin=index.get(q.uid)?.p||paper;return JSON.stringify([origin.id,ms.map(m=>m.id)]);}
+function move(i){if(!alive()||i<0||i>=allQ().length||i===pos)return;let old=cur(),oldGroup=materialGroupKey(old);run.pages[uid(old)]=scanpage;pos=i;let nextGroup=materialGroupKey(cur());if(!oldGroup||oldGroup!==nextGroup)mat=0;scanpage=run.pages[uid(cur())]||(cur().pageMode&&old.scanId===cur().scanId?Math.min(cur().scanEndPage||Infinity,Math.max(cur().scanPage||1,scanpage)):cur().scanPage||1);save();renderExam()}
+
 function answer(a){if(!alive())return;let q=cur(),id=uid(q),old=run.answers[id]||'';run.answers[id]=q.multi?[...new Set(old.includes(a)?old.replace(a,''):old+a)].sort().join(''):old===a?'':a;save();document.querySelectorAll('.choicebar button').forEach(b=>b.classList.toggle('selected',(run.answers[id]||'').includes(b.dataset.choice||b.textContent)));$('.num.current')?.classList.toggle('done',!!run.answers[id])}
 function flag(){if(!alive())return;run.flags[uid(cur())]=!run.flags[uid(cur())];save();renderExam()}
 function img(p,cl='qimage'){return p?`<div class="exam-image-frame"><img class="${cl}" src="${esc(p)}" alt="原题截图" draggable="false"><div class="image-tools"><button class="mini" onclick="zoomExamImage(this)">放大查看</button></div></div>`:''}
@@ -150,7 +152,26 @@ function switchMat(i){if(!alive())return;mat=i;save();renderExam();if($('.materi
 function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){delete run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id];save();$('#materialtext').innerHTML=marked(m)}}
 function essayBody(q){return `<div class="split">${materialPane(q)}<div class="essayright"><div class="essayprompt"><strong>问题${esc(q.id)}：</strong>${esc(q.stem)}</div><div class="essaywrite"><div class="savebar"><button onclick="save()">保存</button>${reportButton(q)}<span>自动保存</span></div><textarea placeholder="请输入答案内容" oninput="writeEssay(this.value)">${esc(run.answers[uid(q)]||'')}</textarea><div class="count" id="wc">${words(run.answers[uid(q)])} / ${q.limit||1000}</div></div><div class="essaytabs">${allQ().map((x,i)=>`<button class="${pos===i?'active':''}" onclick="move(${i})">问题${esc(x.id)}</button>`).join('')}</div></div></div>`}
 function writeEssay(v){if(!alive())return;run.answers[uid(cur())]=v;save();$('#wc').textContent=words(v)+' / '+(cur().limit||1000);$('#wc').classList.toggle('over',words(v)>(cur().limit||1000))}
-function renderExam(){let navTop=$('.nav')?.scrollTop||0,oldMat=$('.materialscroll')?.scrollTop||0;let q=cur(),split=kind==='objective'&&category(q)==='资料分析'&&materials(q).length;app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam">${kind==='essay'?essayBody(q):nav()+(split?`<div class="split">${materialPane(q)}${qbody(q)}</div>`:qbody(q))}</div></div>`;if($('.nav')){$('.nav').scrollTop=navTop;let c=$('.num.current');if(c&&c.getBoundingClientRect&&$('.nav').getBoundingClientRect){let r=c.getBoundingClientRect(),n=$('.nav').getBoundingClientRect();if(r.top<n.top||r.bottom>n.bottom)c.scrollIntoView({block:'nearest'})}}if($('.materialscroll'))$('.materialscroll').scrollTop=oldMat}
+function refreshExamNav(){
+ const navEl=$('.nav');if(!navEl)return;
+ navEl.querySelectorAll('.num').forEach((b,i)=>{let q=allQ()[i];if(!q)return;b.classList.toggle('current',pos===i);b.classList.toggle('done',!!run.answers[uid(q)]);b.classList.toggle('flag',!!run.flags[uid(q)]);});
+ let c=navEl.querySelector('.num.current');if(c){let r=c.getBoundingClientRect(),n=navEl.getBoundingClientRect();if(r.top<n.top||r.bottom>n.bottom)c.scrollIntoView({block:'nearest'})}
+}
+function renderExam(){
+ const q=cur(),group=materialGroupKey(q),split=!!group;
+ if(split)mat=Math.max(0,Math.min(mat,materials(q).length-1));
+ const key=split?JSON.stringify([run.id,paper.id,group,mat]):'';
+ const currentSplit=$('.exam .split'),right=currentSplit?.querySelector('.questionpane'),left=currentSplit?.querySelector('.materialpane');
+ // Preserve the actual mounted DOM, including image elements, scroll offset and material marks.
+ if(split&&currentSplit&&left&&right&&currentSplit.dataset.materialKey===key){
+   right.outerHTML=qbody(q);refreshExamNav();return;
+ }
+ const navTop=$('.nav')?.scrollTop||0,oldMat=$('.materialscroll')?.scrollTop||0;
+ app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam">${kind==='essay'?essayBody(q):nav()+(split?`<div class="split" data-material-key="${esc(key)}">${materialPane(q)}${qbody(q)}</div>`:qbody(q))}</div></div>`;
+ if($('.nav')){$('.nav').scrollTop=navTop;refreshExamNav()}
+ if(kind==='essay'&&$('.materialscroll'))$('.materialscroll').scrollTop=oldMat;
+}
+
 function leaveExam(){save();dialog('返回首页','<p>已保存答案。计时不会暂停，返回相同试卷可继续。</p>','<button onclick="closeDialog()">继续作答</button><button class="blue" onclick="home()">返回首页</button>')}
 function settings(){dialog('显示设置',`<p>字体：<button onclick="fontChange(-1)">−</button> <span id="fontsize">${font}</span> <button onclick="fontChange(1)">＋</button></p><p class="muted">沿用机考楷体，调整不暂停计时。</p>`)}function fontChange(d){font=Math.max(13,Math.min(26,font+d));put('font',font);document.documentElement.style.setProperty('--size',font+'px');if($('#fontsize'))$('#fontsize').textContent=font}
 function confirmFinish(){if(!alive())return;let n=allQ().filter(q=>run.answers[uid(q)]).length;dialog('确认交卷',`<p>已作答 ${n} / ${allQ().length} 题，未作答 ${allQ().length-n} 题。</p><p>交卷后显示解析，无法修改本次作答。</p>`,`<button onclick="closeDialog()">继续作答</button><button class="orange" onclick="finish(false)">确认交卷</button>`)}

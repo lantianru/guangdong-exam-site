@@ -23,7 +23,16 @@ vaultKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:base64(meta.salt),ite
 manifest=JSON.parse(td.decode(await decrypt(meta.payload,'bank-v1')));
 if(!Array.isArray(manifest.bank)||!manifest.scans||!manifest.assets)throw Error('题库格式异常');
 window.BUILTIN_BANK=manifest.bank;window.SCAN_LIBRARY=manifest.scans;sessionStorage.setItem('gd-exam-v3:user',document.querySelector('#vault-user').value.trim()||'考生');
-window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,asset:async k=>{const f=manifest.assets[k];if(!f)throw Error('题图尚未内置');return new Blob([await decrypt(f.path,k)],{type:f.mime});}};
+// Session-only bounded cache: no plaintext is written to disk or persistent browser storage.
+const assetCache=new Map(),assetPending=new Map();let assetBytes=0;const maxBytes=64*1024*1024,maxEntries=96;
+async function cachedAsset(k){
+ if(assetCache.has(k)){let blob=assetCache.get(k);assetCache.delete(k);assetCache.set(k,blob);return blob;}
+ if(assetPending.has(k))return assetPending.get(k);
+ const f=manifest.assets[k];if(!f)throw Error('题图尚未内置');
+ const task=(async()=>{let blob=new Blob([await decrypt(f.path,k)],{type:f.mime});if(blob.size<=maxBytes){assetCache.set(k,blob);assetBytes+=blob.size;while(assetBytes>maxBytes||assetCache.size>maxEntries){let first=assetCache.keys().next().value;assetBytes-=assetCache.get(first).size;assetCache.delete(first)}}return blob;})();
+ assetPending.set(k,task);try{return await task}finally{assetPending.delete(k)}
+}
+window.EXAM_VAULT={has:k=>Object.hasOwn(manifest.assets,k),available:manifest.available,asset:cachedAsset};
 const hydrate=el=>{
 if(!el.matches?.('img[data-vault]')||el.dataset.vaultLoading)return;
 el.dataset.vaultLoading='1';const k=el.dataset.vault;
