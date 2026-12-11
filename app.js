@@ -93,7 +93,7 @@ function startRandom(c){let k=c==='申论'?'essay':'objective',id='random-'+c,ol
 function practiceStars(){let v=load(u('practiceStars'),[]);return Array.isArray(v)?[...new Set(v.filter(c=>practiceCats.includes(c)))]:[]}
 function orderedPracticeCats(){let s=new Set(practiceStars());return [...practiceCats].sort((a,b)=>Number(s.has(b))-Number(s.has(a)))}
 function togglePracticeStar(c){if(!practiceCats.includes(c))return;let s=new Set(practiceStars());s.has(c)?s.delete(c):s.add(c);put(u('practiceStars'),[...s]);let area=$('#listarea');if(mode==='home'&&tab==='practice'&&area){area.innerHTML=practiceHome();[...area.querySelectorAll('.practice-star')].find(b=>b.dataset.category===c)?.focus({preventScroll:true})}}
-function practiceHome(){let stars=new Set(practiceStars());return `<div class="homebar"><strong>板块随机刷题</strong><div class="tools"><span>每次 ${randomCount()} 题（全部板块）</span><button onclick="randomSettings()">⚙ 题量设置</button></div></div><div class="noticebox">不限时正计时；每次随机抽取，交卷后统一显示正确答案和解析。选调完整真题单独保留，不混入专项。点击星标可将常练板块置顶。随机抽题仅纳入通过单题检查的记录；未拆分的原页题仍保留在原卷，不会冒充独立题。</div><div class="random-grid">${orderedPracticeCats().map(c=>{let n=pool(c).length,k=c==='申论'?'essay':'objective',old=activeRandom(c,k),star=stars.has(c);return `<article class="random-card"><div class="random-card-heading"><h3>${c}</h3><button type="button" class="practice-star ${star?'starred':''}" data-category="${esc(c)}" title="${star?'取消星标':'添加星标'}" aria-label="${star?'取消星标：':'添加星标：'}${esc(c)}" aria-pressed="${star}" onclick="togglePracticeStar('${c}')">${star?'★':'☆'}</button></div><p class="status">可独立练习 ${n} 道 · 每次 ${Math.min(randomCount(),n)} 道${c!=='申论'&&pendingDrillCount(c)?' · '+pendingDrillCount(c)+' 道待拆分/核对':''}</p><button class="blue" ${!n&&!old?'disabled':''} onclick="startRandom('${c}')">${old?'继续上次刷题':'随机刷题'}</button></article>`}).join('')}</div>`}
+function practiceHome(){let stars=new Set(practiceStars());return `<div class="homebar"><strong>板块随机刷题</strong><div class="tools"><span>每次 ${randomCount()} 题（全部板块）</span><button onclick="randomSettings()">⚙ 题量设置</button></div></div><div class="noticebox">不限时正计时；每次随机抽取，交卷后统一显示正确答案和解析。选调完整真题单独保留，不混入专项。点击星标可将常练板块置顶。随机抽题纳入通过基础结构检查的记录；这不代表逐题视觉及原解析均已核对。未拆分原页题仍保留在原卷。</div><div class="random-grid">${orderedPracticeCats().map(c=>{let n=pool(c).length,k=c==='申论'?'essay':'objective',old=activeRandom(c,k),star=stars.has(c);return `<article class="random-card"><div class="random-card-heading"><h3>${c}</h3><button type="button" class="practice-star ${star?'starred':''}" data-category="${esc(c)}" title="${star?'取消星标':'添加星标'}" aria-label="${star?'取消星标：':'添加星标：'}${esc(c)}" aria-pressed="${star}" onclick="togglePracticeStar('${c}')">${star?'★':'☆'}</button></div><p class="status">基础结构可练习 ${n} 道 · 每次 ${Math.min(randomCount(),n)} 道${c!=='申论'&&pendingDrillCount(c)?' · '+pendingDrillCount(c)+' 道待拆分/核对':''}</p><button class="blue" ${!n&&!old?'disabled':''} onclick="startRandom('${c}')">${old?'继续上次刷题':'随机刷题'}</button></article>`}).join('')}</div>`}
 function reportQuestion(id){let x=index.get(id);if(!x)return;let e=reports()[id];dialog('标记有误',`<p>选择需要复核的内容（不会立即修改答案或分数）。</p><p><select id="reportType"><option>题干/选项有误</option><option>标准答案有误</option><option>解析有误</option><option>图片/材料缺失</option><option>题型分类或其他问题</option></select></p><textarea id="reportNote" placeholder="可选：写下具体问题，方便后续核对">${esc(e?.note||'')}</textarea>`,`<button onclick="closeDialog()">取消</button><button class="blue" onclick="saveReport('${esc(id)}')">加入待纠错</button>`)}
 function saveReport(id){let x=index.get(id);if(!x)return;let r=reports(),q=x.q;r[id]={id,section:category(q),title:x.p.title,question:q.id,source:q.source||x.p.title,scanPage:q.scanPage||null,answerPage:q.answerPage||null,reason:$('#reportType').value,note:$('#reportNote').value.trim(),reportedAt:Date.now(),myAnswer:(mode==='exam'?run?.answers[id]:record?.answers[id])||'',originalAnswer:getKey(q)};put(u('reports'),r);closeDialog();if(mode==='exam')renderExam();else if(mode==='review')review(reviewFilter);else if(mode==='corrections')showCorrections()}
 function reportButton(q){return `<button class="mini report-btn" onclick="reportQuestion('${esc(q.uid)}')">${reports()[q.uid]?'已标记有误':'标记有误'}</button>`}
@@ -220,18 +220,23 @@ function examScan(p){if(!alive())return;let q=cur();scanpage=Math.max(q.scanPage
 function originalPanel(q,exam=true){
  let min=q.scanPage||1,max=q.scanEndPage||min,key='question/'+q.uid;
  if(!q.scanId||!linkedPDF.has(q.scanId))return '<p class="muted">原题尚未内置。</p>';
- if(q.pageMode&&!window.EXAM_VAULT.has(key)||q.drillIssues?.some(x=>['多题共用同一截图','疑似整页截图','超长截图边界待核对','原题边界疑似串题','原题选项边界疑似缺失'].includes(x)))return exam?`<div class="noticebox">第 ${esc(q.id)} 题尚未独立拆分，请对照原卷作答（此题不参加新随机练习）。</div><div id="scanbox">${scanBar(q.scanId,scanpage,min,max,'examScan')}</div>`:Array.from({length:Math.min(5,max-min+1)},(_,i)=>pdfFrame(q.scanId,min+i)).join('');
+ if(q.pageMode&&!window.EXAM_VAULT.has(key)||q.drillIssues?.some(x=>['多题共用同一截图','疑似整页截图','超长截图边界待核对','原题边界疑似串题','原题选项边界疑似缺失','原题题干边界疑似缺失'].includes(x)))return exam?`<div class="noticebox">第 ${esc(q.id)} 题尚未独立拆分，请对照原卷作答（此题不参加新随机练习）。</div><div id="scanbox">${scanBar(q.scanId,scanpage,min,max,'examScan')}</div>`:Array.from({length:Math.min(5,max-min+1)},(_,i)=>pdfFrame(q.scanId,min+i)).join('');
  const hasMaterial=!!index.get(q.uid)?.p.objective?.materials?.length&&category(q)==='资料分析';
  const extra=q.materialPages?.length&&!hasMaterial?`<details ${exam?'open':''} class="noticebox"><summary>资料分析材料</summary>${q.materialPages.map(n=>pdfFrame(q.scanId,n)).join('')}</details>`:'';
  return `${extra}<div id="scanbox">${window.EXAM_VAULT.has(key)?vaultImg(key,'question-preview','第 '+q.id+' 题'):`<div class="noticebox">此题尚未独立拆分，原页仅供核对。</div>${pdfFrame(q.scanId,min)}`}${exam?`<div class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}</div>`;
 }
-function questionText(v){
- const text=String(v??''),re=/([（(])[ \t\u3000\n]*([）)])/g;let out='',last=0;
- for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+'<span class="answer-blank">'+esc(m[1]+'  '+m[2])+'</span>';last=m.index+m[0].length;}
+function questionText(v,mathNotation=false){
+ const text=String(v??''),re=mathNotation?/([（(])[ \t\u3000\n]*([）)])|(-?\d+)\/(\d+)|√(\d+)/g:/([（(])[ \t\u3000\n]*([）)])/g;let out='',last=0;
+ for(const m of text.matchAll(re)){
+   out+=esc(text.slice(last,m.index));
+   const math=(inner)=>'<math xmlns="http://www.w3.org/1998/Math/MathML" style="font-size:1.05em;vertical-align:middle">'+inner+'</math>';
+   out+=m[3]!==undefined?math('<mfrac><mn>'+esc(m[3])+'</mn><mn>'+esc(m[4])+'</mn></mfrac>'):m[5]!==undefined?math('<msqrt><mn>'+esc(m[5])+'</mn></msqrt>'):'<span class="answer-blank">'+esc(m[1]+'  '+m[2])+'</span>';
+   last=m.index+m[0].length;
+ }
  return out+esc(text.slice(last));
 }
-function questionParagraphs(v){
- return String(v??'').replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line)+'</p>').join('');
+function questionParagraphs(v,mathNotation=false){
+ return String(v??'').replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line,mathNotation)+'</p>').join('');
 }
 function prompt(q,exam=true){
  const body=promptContent(q,exam);
@@ -242,8 +247,8 @@ function promptContent(q,exam=true){
  let stem=(q.stem||'').replace(/([（(])[ \t\u3000\n]+([）)])/g,'$1  $2');
  let figureSize=category(q)==='图形推理'?'figure-logic':category(q)==='科学推理'?'figure-science':category(q)==='资料分析'?'figure-data':'figure-small';
  let figures=q.figureKey?`<div class="question-figure ${figureSize}">${vaultImg(q.figureKey,'figure-preview','本题图形或公式')}</div>`:'';
- let options=q.options?.some(x=>!String(x).startsWith('见原'))?`<div class="options">${q.options.map((o,i)=>`<div class="option"><span>${abc[i]}.</span><span>${questionText(typeof o==='string'?o:o.text)}</span></div>`).join('')}</div>`:'';
- return `${q.ocrCandidate?'<p class="muted">扫描识别文字 · 如有疑问可查看原页或标记有误。</p>':''}${stem?`<div class="stem">${questionParagraphs(stem)}</div>`:''}${figures}${options}${exam&&q.scanId&&linkedPDF.has(q.scanId)?`<div id="scanbox" class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}`;
+ let options=q.options?.some(x=>!String(x).startsWith('见原'))?`<div class="options">${q.options.map((o,i)=>`<div class="option"><span>${abc[i]}.</span><span>${questionText(typeof o==='string'?o:o.text,q.mathNotation===true)}</span></div>`).join('')}</div>`:'';
+ return `${q.ocrCandidate?'<p class="muted">扫描识别文字 · 如有疑问可查看原页或标记有误。</p>':''}${stem?`<div class="stem">${questionParagraphs(stem,q.mathNotation===true)}</div>`:''}${figures}${options}${exam&&q.scanId&&linkedPDF.has(q.scanId)?`<div id="scanbox" class="crop-actions"><button class="mini" onclick="showOriginalForCurrent()">查看原页</button></div>`:''}`;
 }
 
 
