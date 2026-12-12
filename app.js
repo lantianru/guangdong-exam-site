@@ -97,9 +97,31 @@ function practiceHome(){let stars=new Set(practiceStars());return `<div class="h
 function reportQuestion(id){let x=index.get(id);if(!x)return;let e=reports()[id];dialog('标记有误',`<p>选择需要复核的内容（不会立即修改答案或分数）。</p><p><select id="reportType"><option>题干/选项有误</option><option>标准答案有误</option><option>解析有误</option><option>图片/材料缺失</option><option>题型分类或其他问题</option></select></p><textarea id="reportNote" placeholder="可选：写下具体问题，方便后续核对">${esc(e?.note||'')}</textarea>`,`<button onclick="closeDialog()">取消</button><button class="blue" onclick="saveReport('${esc(id)}')">加入待纠错</button>`)}
 function saveReport(id){let x=index.get(id);if(!x)return;let r=reports(),q=x.q;r[id]={id,section:category(q),title:x.p.title,question:q.id,source:q.source||x.p.title,scanPage:q.scanPage||null,answerPage:q.answerPage||null,reason:$('#reportType').value,note:$('#reportNote').value.trim(),reportedAt:Date.now(),myAnswer:(mode==='exam'?run?.answers[id]:record?.answers[id])||'',originalAnswer:getKey(q)};put(u('reports'),r);closeDialog();if(mode==='exam')renderExam();else if(mode==='review')review(reviewFilter);else if(mode==='corrections')showCorrections()}
 function reportButton(q){return `<button class="mini report-btn" onclick="reportQuestion('${esc(q.uid)}')">${reports()[q.uid]?'已标记有误':'标记有误'}</button>`}
-function showCorrections(){stop();mode='corrections';let entries=Object.values(reports()).sort((a,b)=>b.reportedAt-a.reportedAt);app.innerHTML=`<div class="screen">${header(`<button class="orange" onclick="home('wrong')">返回错题本</button>`)}<div class="review"><div class="homebar"><strong>待纠错 · ${entries.length} 题</strong><button onclick="exportReports()">导出待纠错 JSON</button></div><div class="noticebox">与普通错题独立；标记不修改原有计分，核对后主动移除。</div>${entries.map(e=>{let x=index.get(e.id),q=x?.q;return `<div class="reviewcard"><h3>${esc(e.section)} · ${esc(e.reason)}</h3><p class="source">${esc(e.title)} · 第 ${esc(e.question)} 题<br>${esc(e.source)}${e.scanPage?' · 原题PDF第 '+e.scanPage+' 页':''}${e.answerPage?' · 解析PDF第 '+e.answerPage+' 页':''}</p><p>${esc(e.note||'未填写备注')}</p>${q?reviewCard(q,{title:e.title,kind:x.k,answers:{[q.uid]:e.myAnswer}}):'原题目前不可用'}<div class="tools"><button onclick="resolveReport('${esc(e.id)}')">已核实 / 移出待纠错</button></div></div>`}).join('')||'<p>暂无待纠错题目。</p>'}</div></div>`}
+function showCorrections(){stop();mode='corrections';let entries=Object.values(reports()).sort((a,b)=>b.reportedAt-a.reportedAt);app.innerHTML=`<div class="screen">${header(`<button class="orange" onclick="home('wrong')">返回错题本</button>`)}<div class="review"><div class="homebar"><strong>待纠错 · ${entries.length} 题</strong><div class="tools"><button onclick="exportReports()">导出完整 JSON</button><button class="blue" onclick="exportReportsCSV()">导出纠错清单 CSV</button></div></div><div class="noticebox">与普通错题独立；标记不修改原有计分，核对后主动移除。</div>${entries.map(e=>{let x=index.get(e.id),q=x?.q;return `<div class="reviewcard"><h3>${esc(e.section)} · ${esc(e.reason)}</h3><p class="source">${esc(e.title)} · 第 ${esc(e.question)} 题<br>${esc(e.source)}${e.scanPage?' · 原题PDF第 '+e.scanPage+' 页':''}${e.answerPage?' · 解析PDF第 '+e.answerPage+' 页':''}</p><p>${esc(e.note||'未填写备注')}</p>${q?reviewCard(q,{title:e.title,kind:x.k,answers:{[q.uid]:e.myAnswer}}):'原题目前不可用'}<div class="tools"><button onclick="resolveReport('${esc(e.id)}')">已核实 / 移出待纠错</button></div></div>`}).join('')||'<p>暂无待纠错题目。</p>'}</div></div>`}
 function resolveReport(id){if(!confirm('确定已核实此题并移出待纠错？'))return;let r=reports();delete r[id];put(u('reports'),r);showCorrections()}
-function exportReports(){let list=Object.values(reports()).map(e=>({...e,questionData:index.get(e.id)?.q||null})),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(list,null,2)],{type:'application/json'}));a.download='待纠错题目.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function correctionExportRows(){
+ return Object.values(reports()).sort((a,b)=>b.reportedAt-a.reportedAt).map(e=>{
+  const x=index.get(e.id),q=x?.q||null;
+  return {...e,paperId:x?.p?.id||'',kind:x?.k||'',sourceNumber:q?.sourceNumber??q?.id??e.question,scanId:q?.scanId||'',scanEndPage:q?.scanEndPage||null,answerScanId:q?.answerScanId||q?.referenceScanId||'',referencePage:q?.referencePage||null,bankAnswer:q?.answer||'',currentScanPage:q?.scanPage||null,currentAnswerPage:q?.answerPage||q?.referencePage||null,displayAuditStatus:q?.displayAuditStatus||'',drillIssues:q?.drillIssues||[],auditFlags:q?.auditFlags||[],questionData:q};
+ });
+}
+function downloadCorrectionFile(content,type,extension){
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));
+ a.href=url;a.download='待纠错题目-'+new Date().toISOString().slice(0,10)+'.'+extension;
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportReports(){downloadCorrectionFile(JSON.stringify(correctionExportRows(),null,2),'application/json;charset=utf-8','json')}
+function correctionCSVCell(value){
+ let s=String(value??'');
+ if(/^[\s\uFEFF]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;
+ return '"'+s.replace(/"/g,'""')+'"';
+}
+function exportReportsCSV(){
+ const columns=['题目UID','试卷ID','试卷','题型','原题号','来源','原题资源ID','标记时原题页','当前原题页','原题末页','答案资源ID','标记时解析页','当前解析页','问题类型','备注','我的答案','标记时答案','当前题库答案','标记时间','结构问题','显示核对状态','题干','选项'];
+ const rows=correctionExportRows().map(e=>[e.id,e.paperId,e.title,e.section,e.sourceNumber,e.source,e.scanId,e.scanPage,e.currentScanPage,e.scanEndPage,e.answerScanId,e.answerPage,e.currentAnswerPage,e.reason,e.note,e.myAnswer,e.originalAnswer,e.bankAnswer,e.reportedAt?new Date(e.reportedAt).toISOString():'',[...e.drillIssues,...e.auditFlags].join('；'),e.displayAuditStatus,e.questionData?.stem||'',(e.questionData?.options||[]).map(o=>typeof o==='string'?o:JSON.stringify(o)).join('\n')]);
+ const csv=[columns,...rows].map(r=>r.map(correctionCSVCell).join(',')).join('\r\n');
+ downloadCorrectionFile('\uFEFF'+csv,'text/csv;charset=utf-8','csv');
+}
 function explanationParagraphs(value){
  const lines=String(value??'').replace(/\r\n?/g,'\n').split('\n'),out=[];
  let paragraph='',previous='',force=false,kind='';
