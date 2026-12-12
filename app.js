@@ -1,10 +1,12 @@
 'use strict';
-const TITLE='广东省2027年度选调优秀大学毕业生笔试',KEY='gd-exam-v3',bank=window.BUILTIN_BANK||[],scans=window.SCAN_LIBRARY||{},COLORS=['#c6e5c9','#cbdde2','#e8e5d8','#dbdcef','#f4e6bd'];
+const TITLE='广东省2027年度选调优秀大学毕业生笔试',KEY='gd-exam-v3',bank=window.BUILTIN_BANK||[],scans=window.SCAN_LIBRARY||{},MATERIAL_BACKGROUNDS=['#ffffff','#c6e5c9','#cbdde2','#e8e5d8','#dbdcef','#f4e6bd'],HIGHLIGHT_YELLOW='#ffff00';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+':'+k))??d}catch{return d}},put=(k,v)=>{try{localStorage.setItem(KEY+':'+k,JSON.stringify(v))}catch(e){alert('本地存储空间不足，请先导出备份。');throw e}};
+const load=(k,d)=>{if(k.startsWith('cloud:')&&window.EXAM_CLOUD?.active)return window.EXAM_CLOUD.read(k.slice(6),d);try{return JSON.parse(localStorage.getItem(KEY+':'+k))??d}catch{return d}},put=(k,v)=>{if(k.startsWith('cloud:')&&window.EXAM_CLOUD?.active)return window.EXAM_CLOUD.update(k.slice(6),v);try{localStorage.setItem(KEY+':'+k,JSON.stringify(v))}catch(e){alert('本地存储空间不足，请先导出备份。');throw e}};
 let user=sessionStorage.getItem(KEY+':user')||'',mode='',tab='select',paper=null,kind='objective',run=null,pos=0,mat=0,scanpage=1,timer=null,record=null,pending=null,viewScan=null,font=load('font',17),reviewFilter='all';
-let highlightBrush=null,highlightRun=null;
-const u=k=>'u:'+user+':'+k, history=()=>load(u('history'),[]), overrides=()=>load(u('keys'),{}), wrongs=()=>load(u('wrongs'),{}), allQ=()=>paper[kind].questions, cur=()=>allQ()[pos], getKey=q=>overrides()[q.uid]?.answer||q.answer||'', category=q=>overrides()[q.uid]?.section||q.section||'综合题', uid=q=>q.uid||paper.id+'-'+kind+'-'+q.id, abc='ABCD';
+let highlightBrush=null,highlightRun=null,materialBackground=load('materialBackground',MATERIAL_BACKGROUNDS[0]);
+if(!MATERIAL_BACKGROUNDS.includes(materialBackground))materialBackground=MATERIAL_BACKGROUNDS[0];
+const removeRecord=k=>k.startsWith('cloud:')?window.EXAM_CLOUD.update(k.slice(6),undefined):localStorage.removeItem(KEY+':'+k);
+const u=k=>window.EXAM_CLOUD?.active?'cloud:'+k:'u:'+user+':'+k, history=()=>load(u('history'),[]), overrides=()=>load(u('keys'),{}), wrongs=()=>load(u('wrongs'),{}), allQ=()=>paper[kind].questions, cur=()=>allQ()[pos], getKey=q=>overrides()[q.uid]?.answer||q.answer||'', category=q=>overrides()[q.uid]?.section||q.section||'综合题', uid=q=>q.uid||paper.id+'-'+kind+'-'+q.id, abc='ABCD';
 const clock=s=>{s=Math.max(0,Math.floor(s));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')},pct=(n,d)=>d?(100*n/d).toFixed(1):'—',words=t=>Array.from((t||'').replace(/\s/g,'')).length;
 const index=new Map();for(const p of bank)for(const k of ['objective','essay'])for(const q of p[k]?.questions||[])index.set(q.uid,{q,p,k});
 const acc=()=>u('run:'+paper.id+':'+kind);document.documentElement.style.setProperty('--size',font+'px');
@@ -67,7 +69,7 @@ function showOriginalForCurrent(){let q=cur();if(q?.scanId)openScan(q.uid,'scanI
 
 function login(){stop();app.innerHTML=`<div class="login"><h1>${TITLE}</h1><div class="wave"><div class="seat">机位号： <span>111</span></div><form class="loginbox" onsubmit="event.preventDefault();auth(false)"><h2>考生登录 <small>Login</small></h2><div class="field"><label>账号：</label><input id="username" required placeholder="请输入账号" autocomplete="username"></div><div class="field"><label>密码：</label><input id="password" type="password" required placeholder="请输入密码"></div><div class="notice" id="msg"></div><div class="loginbuttons"><button class="orange" type="submit">登录</button><button class="red" type="button" onclick="auth(true)">注册</button></div><p class="loginhint">本地账户，仅用于区分作答记录，不是网络安全认证。</p></form><div class="bottomwave"></div></div></div>`}
 async function auth(reg){let n=$('#username').value.trim(),p=$('#password').value;if(!n||!p)return;try{let digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n+'|'+p)))).map(x=>x.toString(16).padStart(2,'0')).join(''),users=load('users',{});if(reg){if(Object.hasOwn(users,n))throw Error('账号已存在');Object.defineProperty(users,n,{value:digest,enumerable:true});put('users',users)}else if(!Object.hasOwn(users,n)||users[n]!==digest)throw Error('账号或密码错误');user=n;sessionStorage.setItem(KEY+':user',n);home()}catch(e){$('#msg').textContent=e.message||'请使用 Chrome 或 Edge 打开'}}
-async function logout(){save();stop();await window.EXAM_VAULT?.lock?.();sessionStorage.removeItem(KEY+':user');sessionStorage.removeItem(KEY+':active');user='';location.reload()}
+async function logout(){save();if(window.EXAM_CLOUD&&!await window.EXAM_CLOUD.leave())return;stop();await window.EXAM_VAULT?.lock?.();sessionStorage.removeItem(KEY+':user');sessionStorage.removeItem(KEY+':active');user='';location.reload()}
 
 const practiceCats=['政治理论','常识判断','科学推理','数字推理','数量分析','言语理解','资料分析','图形推理','定义判断','逻辑判断','类比推理','申论'];
 let practiceCat=load('practiceCat','政治理论');
@@ -87,7 +89,7 @@ function saveRandomSettings(){let n=Number($('#randomN').value);if(!Number.isInt
 function dynamicPaper(id,title,type,ids,k){let xs=ids.map(id=>index.get(id)).filter(x=>x&&x.k===k);return {id,title,type,[k]:{questions:xs.map(x=>x.q),materials:[]}}}
 function activeRandom(c,k){let old=load(u('run:random-'+c+':'+k),null);return old&&!old.finished&&old.ids?.length?old:null}
 function resumeOldRandom(c){let k=c==='申论'?'essay':'objective',old=activeRandom(c,k);if(old)prepare(dynamicPaper('random-'+c,c+' · 随机刷题','practice',old.ids,k),k)}
-function restartRandom(c){let k=c==='申论'?'essay':'objective';localStorage.removeItem(KEY+':'+u('run:random-'+c+':'+k));sessionStorage.removeItem(KEY+':active');closeDialog();startRandom(c)}
+function restartRandom(c){let k=c==='申论'?'essay':'objective';removeRecord(u('run:random-'+c+':'+k));sessionStorage.removeItem(KEY+':active');closeDialog();startRandom(c)}
 function pendingDrillCount(c){return bank.filter(p=>p.type==='practice'||p.type==='suite').reduce((n,p)=>n+(p.objective?.questions||[]).filter(q=>category(q)===c&&q.drillReady===false&&!q.sourceRetired).length,0)}
 function startRandom(c){let k=c==='申论'?'essay':'objective',id='random-'+c,old=activeRandom(c,k);if(old){let p=dynamicPaper(id,c+' · 随机刷题','practice',old.ids,k);if(p[k].questions.length===old.ids.length){if(k==='objective'&&p[k].questions.some(q=>q.drillReady===false)){dialog('上次练习含待拆分题目','<p>题库已更新，上次练习仍包含未独立拆分或待核对的题目。可以保留旧进度继续，或清除本次未交卷进度并重新抽取。</p>','<button onclick="closeDialog()">取消</button><button onclick="resumeOldRandom(\''+c+'\')">继续旧练习</button><button class="blue" onclick="restartRandom(\''+c+'\')">重新抽题</button>');return}prepare(p,k);return}return alert('未完成的练习题库有变化，请导出备份后处理。')}let qs=pool(c);if(!qs.length)return alert('该板块暂没有可用题目');for(let i=qs.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]]}prepare(dynamicPaper(id,c+' · 随机刷题','practice',qs.slice(0,randomCount()).map(q=>q.uid),k),k)}
 function practiceStars(){let v=load(u('practiceStars'),[]);return Array.isArray(v)?[...new Set(v.filter(c=>practiceCats.includes(c)))]:[]}
@@ -144,7 +146,7 @@ function explanationParagraphs(value){
  return out.join('');
 }
 function explanationHTML(q){let imgKey='explanation/'+q.uid,has=window.EXAM_VAULT?.has;let picture=has&&has(imgKey)?vaultImg(imgKey,'question-preview','原解析截图'):q.answerScanId&&linkedPDF.has(q.answerScanId)&&q.answerPage?Array.from({length:Math.min(5,Math.max(1,(q.answerEndPage||q.answerPage)-q.answerPage+1))},(_,i)=>pdfFrame(q.answerScanId,q.answerPage+i)).join(''):'';return `<div class="explanation"><b>本题答案解析：</b>${q.sourceExplanationNote?`<p class="muted">${esc(q.sourceExplanationNote)}</p>`:""}${q.explanation?`<div class="explanation-text">${explanationParagraphs(q.explanation)}</div>`:''}${picture?`<details ${!q.explanation?'open':''}><summary>原资料解析截图</summary>${picture}</details>`:''}${!q.explanation&&!picture?'<p class="muted">原解析暂缺，待复核。</p>':''}</div>`}
-function home(t=tab){stop();closeDialog();window.EXAM_VAULT?.prefetch?.([]);mode='home';tab=['science','number'].includes(t)?'practice':t;if(t==='science')practiceCat='科学推理';if(t==='number')practiceCat='数字推理';run=null;paper=null;let tabs=[['select','选调模拟'],['practice','板块刷题'],['suite','套卷模拟'],['wrong','错题本']];let ps=bank.filter(p=>p.type===tab);app.innerHTML='<div class="screen">'+header('<span>'+esc(user)+'</span><button onclick="pdfManage()">题库状态</button><button onclick="showHistory()">成绩记录</button><button class="orange" onclick="logout()">退出</button>')+'<div class="home"><div class="home-tabs">'+tabs.map(([k,l])=>'<button class="'+(k===tab?'on':'')+'" onclick="home(\''+k+'\')">'+l+(k==='wrong'?' · '+Object.keys(wrongs()).length:'')+'</button>').join('')+'</div><div id="listarea">'+(tab==='wrong'?wrongList():tab==='practice'?practiceHome():'<div class="noticebox">'+(tab==='suite'?'独立套卷：行测120分钟，申论180分钟，分别交卷，不自动跳转。':'选调模拟保持原规则：行测90分钟，申论120分钟；有申论的选调卷交行测后直接进入申论。')+'</div><div class="homebar"><strong>共 '+ps.length+' 组</strong><input id="search" placeholder="搜索试卷/年份" oninput="filterPapers(this.value)"></div><div id="papers">'+(ps.map(p=>paperCard(p)).join('')||'<div class="noticebox">暂无完整导入的套卷。</div>')+'</div>')+'</div><div class="footnote">历史记录和错题保存在当前浏览器，请定期导出备份。</div></div></div>'}
+function home(t=tab){stop();closeDialog();window.EXAM_VAULT?.prefetch?.([]);mode='home';tab=['science','number'].includes(t)?'practice':t;if(t==='science')practiceCat='科学推理';if(t==='number')practiceCat='数字推理';run=null;paper=null;let tabs=[['select','选调模拟'],['practice','板块刷题'],['suite','套卷模拟'],['wrong','错题本']];let ps=bank.filter(p=>p.type===tab);app.innerHTML='<div class="screen">'+header((window.EXAM_CLOUD?.button()||'')+'<span>'+esc(user)+'</span><button onclick="pdfManage()">题库状态</button><button onclick="showHistory()">成绩记录</button><button class="orange" onclick="logout()">退出</button>')+'<div class="home"><div class="home-tabs">'+tabs.map(([k,l])=>'<button class="'+(k===tab?'on':'')+'" onclick="home(\''+k+'\')">'+l+(k==='wrong'?' · '+Object.keys(wrongs()).length:'')+'</button>').join('')+'</div><div id="listarea">'+(tab==='wrong'?wrongList():tab==='practice'?practiceHome():'<div class="noticebox">'+(tab==='suite'?'独立套卷：行测120分钟，申论180分钟，分别交卷，不自动跳转。':'选调模拟保持原规则：行测90分钟，申论120分钟；有申论的选调卷交行测后直接进入申论。')+'</div><div class="homebar"><strong>共 '+ps.length+' 组</strong><input id="search" placeholder="搜索试卷/年份" oninput="filterPapers(this.value)"></div><div id="papers">'+(ps.map(p=>paperCard(p)).join('')||'<div class="noticebox">暂无完整导入的套卷。</div>')+'</div>')+'</div><div class="footnote">历史记录和错题保存在当前浏览器，请定期导出备份。</div></div></div>'}
 function paperCard(p){let i=bank.indexOf(p),qs=p.objective?.questions||[],known=qs.filter(q=>getKey(q)).length,ready=qs.filter(readyQ).length,essay=p.essay?.questions?.length||0;return '<article class="paper" data-name="'+esc(p.title)+'"><div><h3>'+esc(p.title)+'</h3><div class="status">'+(qs.length?'行测 '+ready+'/'+qs.length+' 题可用 · '+known+' 题有答案'+(known<qs.length?' · 未核对题不计分':''):'')+(essay?' · 申论 '+essay+' 题':'')+'</div></div><div class="actions">'+(qs.length?'<button class="blue" '+(ready!==qs.length?'disabled title="原题资源不完整"':'')+' onclick="enter('+i+',\'objective\')">行测 · '+duration(p,'objective')+'分钟</button>':'')+(p.type==='select'&&ready&&ready<qs.length?'<button onclick="enterText('+i+')">已内置题练习（'+ready+'）</button>':'')+(essay?'<button class="blue" onclick="enter('+i+',\'essay\')">申论 · '+duration(p,'essay')+'分钟</button>':'')+'</div></article>'}
 
 function filterPapers(v){document.querySelectorAll('[data-name]').forEach(e=>e.hidden=!e.dataset.name.toLowerCase().includes(v.trim().toLowerCase()))}
@@ -300,21 +302,32 @@ function materialMarkup(m,rs=[]){
  const marks=rs.filter(r=>Number.isFinite(r.a)&&Number.isFinite(r.b)&&r.a>=0&&r.b<=raw.length&&r.a<r.b);
  function span(a,b){
   let cuts=[...new Set([a,b,...marks.flatMap(r=>[Math.max(a,Math.min(b,r.a)),Math.max(a,Math.min(b,r.b))])])].sort((x,y)=>x-y);
-  let out='';for(let i=0;i<cuts.length-1;i++){let x=cuts[i],y=cuts[i+1],r=[...marks].reverse().find(z=>z.a<=x&&z.b>=y),v=esc(str.slice(x,y));out+=r&&r.c&&COLORS.includes(r.c)?`<mark style="background:${r.c}">${v}</mark>`:v;}return out;
+  let out='';for(let i=0;i<cuts.length-1;i++){let x=cuts[i],y=cuts[i+1],r=[...marks].reverse().find(z=>z.a<=x&&z.b>=y),v=esc(str.slice(x,y));out+=r?.c?`<mark>${v}</mark>`:v;}return out;
  }
  return blocks.map(([a,b])=>`<p${heading(raw.slice(a,b))?' class="material-heading"':''}>${span(a,b)}</p>`).join('\n');
 }
-function marked(m){return materialMarkup(m,run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id]||[])}
-function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="fontChange(1)">+</button><button onclick="fontChange(-1)">−</button></div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m?`<div class="highlightbar"><button class="swatch clear-swatch" data-brush="" aria-pressed="false" onmousedown="event.preventDefault()" onclick="toggleHighlightBrush('')" title="橡皮：拖选清除高亮"></button>${COLORS.map(c=>`<button class="swatch" data-brush="${c}" aria-pressed="false" style="background:${c}" onmousedown="event.preventDefault()" onclick="toggleHighlightBrush('${c}')" title="点击开启或退出此颜色的荧光笔"></button>`).join('')}<button class="mini" data-brush="" aria-pressed="false" onmousedown="event.preventDefault()" onclick="toggleHighlightBrush('')">橡皮</button><button class="mini" onclick="clearMarks()">清除</button><span class="brush-status" aria-live="polite">选择颜色后拖选文字</span></div>`:''}</div>`}
+function materialHighlightKey(m){
+ const q=cur(),origin=index.get(q.uid)?.p.id||paper.id;
+ return kind==='essay'?origin+':'+m.id:JSON.stringify([origin,uid(q),m.id]);
+}
+function marked(m){return materialMarkup(m,run.highlights?.[materialHighlightKey(m)]||[])}
+function setMaterialBackground(color){
+ if(!MATERIAL_BACKGROUNDS.includes(color))return;
+ put('materialBackground',color);
+ materialBackground=color;
+ syncHighlightBrush();
+}
+function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="fontChange(1)">+</button><button onclick="fontChange(-1)">−</button>${m?`<button class="mini yellow-brush" data-brush="${HIGHLIGHT_YELLOW}" aria-pressed="false" onclick="toggleHighlightBrush('${HIGHLIGHT_YELLOW}')" title="亮黄色荧光笔">荧光笔</button><button class="mini" data-brush="" aria-pressed="false" onclick="toggleHighlightBrush('')">橡皮</button><button class="mini" onclick="clearMarks()">清除标注</button>`:''}</div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<div class="material-content"><strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}</div>`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m?`<div class="highlightbar" role="group" aria-label="材料背景颜色"><span>背景颜色</span>${MATERIAL_BACKGROUNDS.map((c,i)=>`<button class="swatch" data-material-background="${c}" aria-pressed="false" style="background:${c}" onclick="setMaterialBackground('${c}')" aria-label="${['白色','浅绿','浅蓝','浅灰','淡紫','浅黄'][i]}背景"></button>`).join('')}</div>`:''}</div>`}
 function switchMat(i){if(!alive()||!Number.isInteger(i)||i<0||i>=materials(cur()).length||mat===i)return;mat=i;save();renderExam();if(kind!=='objective'){let active=$('.materialscroll');if(active)active.scrollTop=0}}
 function syncHighlightBrush(){
  const active=$('#materialtext');
  document.querySelectorAll('.materialtext').forEach(e=>e.classList.toggle('brush-enabled',e===active&&highlightBrush!==null));
- document.querySelectorAll('.highlightbar [data-brush]').forEach(b=>b.setAttribute('aria-pressed',String(highlightBrush!==null&&b.dataset.brush===highlightBrush)));
- document.querySelectorAll('.brush-status').forEach(e=>e.textContent=highlightBrush===null?'选择颜色后拖选文字':highlightBrush===''?'橡皮已开启 · 拖选擦除':'荧光笔已开启 · 拖选涂色');
+ document.querySelectorAll('.material-content').forEach(e=>e.style.setProperty('--material-background',materialBackground));
+ document.querySelectorAll('[data-material-background]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.materialBackground===materialBackground)));
+ document.querySelectorAll('.materialtabs [data-brush]').forEach(b=>b.setAttribute('aria-pressed',String(highlightBrush!==null&&b.dataset.brush===highlightBrush)));
 }
 function toggleHighlightBrush(c){
- if(!alive()||mode!=='exam'||(c!==''&&!COLORS.includes(c)))return;
+ if(!alive()||mode!=='exam'||(c!==''&&c!==HIGHLIGHT_YELLOW))return;
  highlightBrush=highlightBrush===c?null:c;
  getSelection()?.removeAllRanges();syncHighlightBrush();
 }
@@ -325,7 +338,7 @@ function applyHighlightBrush(e,expectedRun,expectedBrush){
  const a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);
  const st=a.toString().length,len=r.toString().length,m=materials(cur())[mat];
  if(!m||!len||!r.toString().trim())return;
- const key=(index.get(cur().uid)?.p.id||paper.id)+':'+m.id;
+ const key=materialHighlightKey(m);
  (run.highlights??={});
  (run.highlights[key]??=[]).push({a:st,b:st+len,c:expectedBrush});
  const sc=e.closest('.materialscroll'),top=sc?.scrollTop||0;
@@ -343,7 +356,7 @@ document.addEventListener('keydown',e=>{
  }
 });
 
-function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){delete run.highlights[(index.get(cur().uid)?.p.id||paper.id)+':'+m.id];save();$('#materialtext').innerHTML=marked(m)}}
+function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){if(run.highlights)delete run.highlights[materialHighlightKey(m)];save();$('#materialtext').innerHTML=marked(m)}}
 function essayBody(q){return `<div class="split">${materialPane(q)}<div class="essayright"><div class="essayprompt"><strong>问题${esc(q.id)}：</strong>${esc(q.stem)}</div><div class="essaywrite"><div class="savebar"><button onclick="save()">保存</button>${reportButton(q)}<span>自动保存</span></div><textarea placeholder="请输入答案内容" oninput="writeEssay(this.value)">${esc(run.answers[uid(q)]||'')}</textarea><div class="count" id="wc">${words(run.answers[uid(q)])} / ${q.limit||1000}</div></div><div class="essaytabs">${allQ().map((x,i)=>`<button class="${pos===i?'active':''}" onclick="move(${i})">问题${esc(x.id)}</button>`).join('')}</div></div></div>`}
 function writeEssay(v){if(!alive())return;run.answers[uid(cur())]=v;save();$('#wc').textContent=words(v)+' / '+(cur().limit||1000);$('#wc').classList.toggle('over',words(v)>(cur().limit||1000))}
 function refreshExamNav(){
@@ -401,7 +414,15 @@ function renderExam(){
      let mkey=JSON.stringify([group,mat]),current=[...host.children].find(el=>el.dataset.materialKey===mkey);
      if(!current){let el=document.createElement('div');el.className='material-cache-entry';el.dataset.materialKey=mkey;el.innerHTML=materialPane(q);host.appendChild(el);current=el;while(host.children.length>8){let discard=[...host.children].find(x=>x!==current);if(!discard)break;discard.remove()}}
      for(const el of host.children){let active=el===current;el.hidden=!active;let mt=el.querySelector('.materialtext');if(mt){if(active)mt.id='materialtext';else mt.removeAttribute('id')}}
-     if(right.dataset.question!==q.uid){right.innerHTML=qbody(q);right.dataset.question=q.uid}else{right.innerHTML=qbody(q)}
+     const materialText=current.querySelector('.materialtext'),material=materials(q)[mat];
+     const questionKey=uid(q);
+     if(materialText&&current.dataset.materialQuestion!==questionKey){
+       const scroll=current.querySelector('.materialscroll'),top=scroll.scrollTop;
+       materialText.innerHTML=marked(material);
+       current.dataset.materialQuestion=questionKey;
+       scroll.scrollTop=top;
+     }
+     right.innerHTML=qbody(q);
    }else{
      splitEl.hidden=true;single.hidden=false;single.innerHTML=qbody(q);
      for(const el of host.children){el.hidden=true;el.querySelector('.materialtext')?.removeAttribute('id')}
@@ -416,7 +437,7 @@ function renderExam(){
 function leaveExam(){save();dialog('返回首页','<p>请选择如何处理本次作答。</p><p>保存进度：下次进入可继续，限时试卷计时不会暂停。</p><p>放弃作答：清除本次未交卷的答题、计时和标记，下次重新开始。</p>','<button onclick="closeDialog()">继续作答</button><button class="discard-attempt" onclick="confirmAbandon()">放弃作答</button><button class="blue" onclick="returnSaved()">保存并返回</button>')}
 function returnSaved(){if(!paper||!run||run.finished)return;save();let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;sessionStorage.removeItem(KEY+':active');home(dest)}
 function confirmAbandon(){if(!paper||!run||run.finished)return;dialog('确认放弃作答','<p>本次未交卷的作答、计时和标记将被清除，且不会生成成绩或新增错题。</p><p>已交卷的历史成绩、原有错题和待纠错记录均不受影响。</p><p>下次进入时将重新开始；随机刷题会重新抽题。</p>','<button onclick="leaveExam()">取消</button><button class="discard-attempt" onclick="abandonAttempt()">确认放弃并返回</button>')}
-function abandonAttempt(){if(!paper||!run||run.finished)return;let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;try{localStorage.removeItem(KEY+':'+acc());sessionStorage.removeItem(KEY+':active')}catch(e){alert('未能清除本次进度，请重试。');return}stop();run=null;home(dest)}
+function abandonAttempt(){if(!paper||!run||run.finished)return;let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;try{removeRecord(acc());sessionStorage.removeItem(KEY+':active')}catch(e){alert('未能清除本次进度，请重试。');return}stop();run=null;home(dest)}
 function settings(){dialog('显示设置',`<p>字体：<button onclick="fontChange(-1)">−</button> <span id="fontsize">${font}</span> <button onclick="fontChange(1)">＋</button></p><p class="muted">沿用机考楷体，调整不暂停计时。</p>`)}function fontChange(d){font=Math.max(13,Math.min(26,font+d));put('font',font);document.documentElement.style.setProperty('--size',font+'px');if($('#fontsize'))$('#fontsize').textContent=font}
 function confirmFinish(){if(!alive())return;let n=allQ().filter(q=>run.answers[uid(q)]).length;dialog('确认交卷',`<p>已作答 ${n} / ${allQ().length} 题，未作答 ${allQ().length-n} 题。</p><p>交卷后显示解析，无法修改本次作答。</p>`,`<button onclick="closeDialog()">继续作答</button><button class="orange" onclick="finish(false)">确认交卷</button>`)}
 
@@ -455,4 +476,167 @@ function retryWrong(c){let ids=Object.keys(wrongs()).filter(id=>index.has(id)&&(
 function showHistory(){stop();mode='history';let h=history();app.innerHTML=`<div class="screen">${header('<button class="orange" onclick="home()">返回首页</button>')}<div class="home"><div class="homebar"><strong>成绩记录 · ${h.length} 次</strong><div class="tools"><button onclick="exportData()">导出备份</button><label class="importlabel">恢复备份<input type="file" accept=".json" onchange="restoreData(this.files[0])"></label></div></div>${h.map((r,i)=>{let s=stats(questions(r),r.answers,r.type);return `<article class="paper"><div><h3>${esc(r.title)} · ${r.kind==='essay'?'申论':'客观题'}</h3><p class="status">${new Date(r.end).toLocaleString()} · 用时 ${clock((r.end-r.start)/1000)} ${r.kind==='objective'?' · '+(s.pending?'已核对 '+scoreFmt(s.earned)+'/'+scoreFmt(s.knownWeight):'得分 '+scoreFmt(s.earned)+' / '+scoreFmt(s.total))+' · 答对 '+s.right+'/'+s.known+' · 待核对 '+s.pending:''}</p></div><button class="blue" onclick="historyResult(${i})">查看成绩</button></article>`}).join('')||'<p>暂无记录。</p>'}</div></div>`}
 function historyResult(i){showResult(history()[i])}function exportData(){let d={history:history(),wrongs:wrongs(),keys:overrides(),reports:reports(),randomCount:randomCount(),practiceStars:practiceStars()},a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='广东选调-个人记录备份.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}async function restoreData(f){if(!f)return;try{let d=JSON.parse(await f.text());if(!Array.isArray(d.history)||!d.wrongs||!d.keys)throw Error('备份格式错误');if(confirm('恢复将覆盖本账号当前成绩、错题和修正答案，继续吗？')){put(u('history'),d.history);put(u('wrongs'),d.wrongs);put(u('keys'),d.keys);if(d.reports)put(u('reports'),d.reports);if(d.randomCount)put(u('randomCount'),d.randomCount);if(Array.isArray(d.practiceStars))put(u('practiceStars'),d.practiceStars.filter(c=>practiceCats.includes(c)));showHistory()}}catch(e){alert(e.message)}}
 function restore(){if(!user){login();return}try{let a=JSON.parse(sessionStorage.getItem(KEY+':active')||'null');if(a){let p=bank.find(p=>p.id===a.paper);if(!p&&a.ids?.length)p=dynamicPaper(a.paper,a.title,a.type,a.ids,a.kind);if(p&&p[a.kind]?.questions?.length&&load(u('run:'+p.id+':'+a.kind),null)?.finished===false){prepare(p,a.kind);return}}}catch(e){console.error(e)}home()}
-refreshSources().catch(e=>console.error(e)).finally(restore);
+refreshSources().catch(e=>console.error(e)).finally(()=>window.EXAM_CLOUD?window.EXAM_CLOUD.start():restore());
+
+
+// Appended to the private source at build time. Only a publishable key belongs here.
+const cloud = window.EXAM_CLOUD = (()=>{
+ const url='https://jkramveioubarrsaxexc.supabase.co', api='sb_publishable_Hdz25gEtqRCnP7sN-LhErw_ARBdh-TR', enabled=url.startsWith('https://');
+ const marker=KEY+':cloud-active';
+ let auth, state, slot, timer, busy, conflict=false, label='登录云端', release;
+ function status(s){
+  label=s;
+  const b=document.getElementById('cloud-status');
+  if(b)b.textContent=s;
+ }
+ function button(){
+  return enabled?'<button id="cloud-status" onclick="cloud.panel()">'+esc(label)+'</button>':'';
+ }
+ async function request(path,body,token){
+  const headers={apikey:api,'Content-Type':'application/json'};
+  if(token)headers.Authorization='Bearer '+token;
+  const res=await fetch(url+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw Error(String(res.status));
+  return res.status===204?null:res.json();
+ }
+ async function rpc(path,body){
+  if(auth.expires_at*1000<Date.now()+60000)
+   auth=await request('/auth/v1/token?grant_type=refresh_token',{refresh_token:auth.refresh_token});
+  return request('/rest/v1/'+path,body,auth.access_token);
+ }
+ function persist(next){
+  try{localStorage.setItem(slot,JSON.stringify(next))}
+  catch(e){alert('本机空间不足，未保存。请先导出备份。');throw e}
+  state=next;
+ }
+ function update(k,v){
+  const data={...state.data};
+  if(v===undefined)delete data[k];else data[k]=JSON.parse(JSON.stringify(v));
+  persist({data,version:state.version,dirty:true});
+  if(!conflict){status('待同步');clearTimeout(timer);timer=setTimeout(sync,1000)}
+ }
+ async function sync(){
+  if(busy)return busy;
+  if(!state?.dirty||conflict)return;
+  busy=(async()=>{
+   try{
+    while(state.dirty){
+     const sent=state;
+     const version=await rpc('rpc/exam_save',{expected:sent.version,snapshot:sent.data});
+     if(version===0){
+      const [remote]=await rpc('exam_profiles?select=version,payload&owner=eq.'+auth.user.id);
+      if(remote&&same(remote.payload,sent.data)){
+       persist({...state,version:remote.version,dirty:sent!==state});continue;
+      }
+      conflict=true;status('版本冲突 · 已保留本机');return;
+     }
+     if(version!==sent.version+1)throw Error();
+     persist({...state,version,dirty:sent!==state});
+    }
+    status('已同步 · '+auth.user.email);
+   }catch{status('未同步 · 点击重试')}
+   finally{busy=null}
+  })();
+  return busy;
+ }
+ function legacy(){
+  const data={},prefix=KEY+':u:'+user+':';
+  if(user.includes(':'))return data;
+  for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);
+   if(!key?.startsWith(prefix))continue;
+   const k=key.slice(prefix.length);
+   if(/^(history|wrongs|reports|practiceStars|randomCount|keys|run:.+:(objective|essay))$/.test(k))
+    data[k]=JSON.parse(localStorage.getItem(key));
+  }
+  return data;
+ }
+ async function loginCloud(email,password){
+  auth=await request('/auth/v1/token?grant_type=password',{email,password});
+  const id=auth.user.id;
+  if(sessionStorage.getItem(marker)&&sessionStorage.getItem(marker)!==id)throw Error('different');
+  slot=KEY+':cloud:'+url+':'+id;
+  if(!navigator.locks)throw Error('lock');
+  await new Promise((ok,fail)=>navigator.locks.request(slot,{ifAvailable:true},lock=>{
+   if(!lock)return fail(Error('lock'));
+   return new Promise(done=>{release=done;ok()});
+  }).catch(fail));
+  const [remote]=await rpc('exam_profiles?select=version,payload&owner=eq.'+encodeURIComponent(id));
+  const cached=JSON.parse(localStorage.getItem(slot)||'null');
+  const version=remote?.version||0;
+  let next={version,data:remote?.payload||{},dirty:false};
+  if(cached?.dirty){
+   next=cached;
+   conflict=version!==cached.version;
+   if(conflict&&version===cached.version+1&&same(cached.data,remote?.payload)){
+    next={version,data:remote.payload,dirty:false};conflict=false;
+   }
+  }else if(!remote){
+   const old=legacy();
+   if(Object.keys(old).length&&confirm('云端为空。确认本浏览器「'+user+'」的成绩、错题、待纠错、星标及进度均属于你，并复制到 '+email+' 吗？取消将使用空云端档案，原记录保留。'))
+    next={version:0,data:old,dirty:true};
+  }
+  persist(next);
+  if(!sessionStorage.getItem(marker))sessionStorage.removeItem(KEY+':active');
+  sessionStorage.setItem(marker,id);
+  status(conflict?'版本冲突 · 已保留本机':state.dirty?'待同步':'云端 · '+email);
+  closeDialog();
+  if(state.dirty)sync();
+  restore();
+ }
+ function same(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));
+ }
+ function backup(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state.data)],{type:'application/json'}));
+  a.download='exam-cloud-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ }
+ function panel(){
+  if(state){
+   dialog('云端记录', '<p>'+esc(auth.user.email)+' · '+esc(label)+'</p><p>换设备前请先同步并退出，另一台设备重新登录后读取最新记录。请勿同时作答。</p>'+
+    (conflict?'<p>另一设备已更新。请先下载本机备份，再选择是否使用云端版本。</p>':''),
+    '<button onclick="cloud.backup()">备份本机</button><button onclick="closeDialog()">返回</button>'+
+    (conflict?'<button onclick="cloud.reloadRemote()">使用云端版本</button>':'<button onclick="closeDialog();cloud.sync()">立即同步</button>'));
+   return;
+  }
+  dialog('登录云端账号','<p>本地档案 '+esc(user)+' · 请输入个人邮箱和独立密码，请勿使用题库密码。仅在可信设备登录，记录将缓存在本机。</p><form id="cloud-form"><input required type="email" autocomplete="username" placeholder="个人邮箱"><input required type="password" autocomplete="current-password" placeholder="个人密码"><button class="blue">登录并同步</button><p role="status"></p></form>','<button id="cloud-cancel">继续本地使用</button>');
+  const form=document.getElementById('cloud-form'),cancel=document.getElementById('cloud-cancel');
+  cancel.onclick=()=>{sessionStorage.removeItem(marker);sessionStorage.removeItem(KEY+':active');closeDialog();home()};
+  form.onsubmit=async e=>{
+   e.preventDefault();cancel.disabled=form.elements[2].disabled=true;
+   const pwd=form.elements[1].value;form.elements[1].value='';
+   try{await loginCloud(form.elements[0].value.trim(),pwd)}
+   catch(err){
+    if(state){location.reload();return}
+    release?.();auth=null;
+    form.querySelector('p').textContent=err.message==='lock'?'请关闭同账号的其他标签页。':err.message==='different'?'请使用上次的云端账号，或先返回本地模式。':'登录或读取失败，请检查账号、密码和网络。';
+    cancel.disabled=form.elements[2].disabled=false;
+   }
+  };
+ }
+ async function reloadRemote(){
+  if(!conflict||!confirm('此操作会放弃本机未同步的更改，请确认已下载备份。'))return;
+  try{
+   const [r]=await rpc('exam_profiles?select=version,payload&owner=eq.'+auth.user.id);
+   persist({version:r.version,data:r.payload,dirty:false});
+   conflict=false;sessionStorage.removeItem(KEY+':active');status('已读取云端');home();
+  }catch{alert('读取失败，请重新登录。')}
+ }
+ async function leave(){
+  if(state){
+   await sync();
+   if(state.dirty&&!confirm('还有未同步的记录，仅保存在本机。确定退出吗？'))return false;
+   clearTimeout(timer);
+   request('/auth/v1/logout?scope=local',{},auth.access_token).catch(()=>{});
+  }
+  sessionStorage.removeItem(marker);return true;
+ }
+ addEventListener('online',sync);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
+ setInterval(()=>{if(state?.dirty)sync()},30000);
+ return {button,panel,sync,leave,backup,reloadRemote,update,get active(){return !!state},
+ read:(k,d)=>structuredClone(state.data[k]??d),start:()=>enabled&&sessionStorage.getItem(marker)?panel():restore()};
+})();

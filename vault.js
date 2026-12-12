@@ -43,7 +43,7 @@ async function restoreSession(){
  }catch{vaultKey=null;manifest=null;await dropSession();return false;}
 }
 function gate(){
-root.innerHTML='<div class="login"><h1>广东省2027年度选调优秀大学毕业生笔试</h1><div class="wave"><div class="seat">机位号：<span>111</span></div><form class="loginbox" id="vault-form"><h2>考生登录 <small>Login</small></h2><div class="field"><label>账号：</label><input id="vault-user" autocomplete="username" placeholder="请输入账号" maxlength="60"></div><div class="field"><label>密码：</label><input id="vault-password" type="password" autocomplete="current-password" placeholder="输入题库解密密码" required></div><p id="vault-status" class="notice" role="status"></p><div class="loginbuttons"><button class="orange" type="submit">登录</button></div><p class="loginhint">密码仅在浏览器内用于解密，不上传。当前标签页刷新可恢复登录；退出、会话过期或题库更新后需重新解锁。</p></form><div class="bottomwave"></div></div></div>';
+root.innerHTML='<div class="login"><h1>广东省2027年度选调优秀大学毕业生笔试</h1><div class="wave"><div class="seat">机位号：<span>111</span></div><form class="loginbox" id="vault-form"><h2>考生登录 <small>Login</small></h2><div class="field"><label>账号：</label><input id="vault-user" autocomplete="username" placeholder="留空使用「考生」" maxlength="60"></div><div class="field"><label>密码：</label><input id="vault-password" type="password" autocomplete="current-password" placeholder="输入题库解密密码" required></div><p id="vault-status" class="notice" role="status"></p><div class="loginbuttons"><button class="orange" type="submit">登录</button></div><p class="loginhint">成绩和错题只保存在当前浏览器，请沿用原账号。密码仅在本机解密。</p></form><div class="bottomwave"></div></div></div>';
 document.querySelector('#vault-form').addEventListener('submit',unlock);
 }
 async function bytes(path,version='',low=false,reload=false){
@@ -58,6 +58,25 @@ async function decrypt(path,aad,version='',low=false){
  const decode=async reload=>{const blob=await bytes(path,version,low,reload);if(blob.length<29)throw Error('文件损坏');return await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.subarray(0,12),additionalData:te.encode(aad)},vaultKey,blob.subarray(12));};
  try{return await decode(false)}catch(e){if(version&&(e.name==='OperationError'||e.httpStatus===404||e.httpStatus>=500||e.name==='TypeError'))return await decode(true);throw e;}
 }
+function checkProfile(name){
+ const user=name||'考生', prefix='gd-exam-v3:u:';
+ let current=false, other=false;
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);
+   if(!key?.startsWith(prefix)||! /:(history|wrongs)$/.test(key))continue;
+   const raw=localStorage.getItem(key);
+   if(!raw||raw==='[]'||raw==='{}'||raw==='null')continue;
+   if(key===prefix+user+':history'||key===prefix+user+':wrongs')current=true;
+   else other=true;
+  }
+ }catch{
+  return confirm('无法读取浏览器本地记录，成绩和错题可能无法保存。仍要继续吗？');
+ }
+ if(!current&&other)return confirm('账号「'+user+'」没有成绩或错题，但本浏览器有其他账号的记录。请核对原账号（包括大小写，之前留空则用「考生」）。点取消可重新填写，确定将继续使用当前账号。');
+ if(!name)return confirm('账号留空将使用「考生」，同一浏览器留空登录的人会共用记录。确定继续吗？');
+ return true;
+}
 async function unlock(e){
 e.preventDefault();
 const button=e.currentTarget.querySelector('button'),input=document.querySelector('#vault-password');button.disabled=true;status().textContent='正在解锁…';
@@ -66,7 +85,10 @@ const meta=await readMeta();
 const secret=await crypto.subtle.importKey('raw',te.encode(input.value),'PBKDF2',false,['deriveKey']);input.value='';
 vaultKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:base64(meta.salt),iterations:meta.iterations,hash:'SHA-256'},secret,{name:'AES-GCM',length:256},false,['decrypt']);
 await readManifest(meta);
-const user=document.querySelector('#vault-user').value.trim()||'考生';
+const field=document.querySelector('#vault-user'),name=field.value.trim(),user=name||'考生';
+if(!checkProfile(name)){
+ vaultKey=null;manifest=null;button.disabled=false;status().textContent='请核对账号并重新输入密码。';field.focus();return;
+}
 if(sessionStorage.getItem(userSlot)!==user)sessionStorage.removeItem('gd-exam-v3:active');
 await rememberSession(meta,user);status().textContent='已解锁，正在打开考试系统…';openExam(user);
 }catch(err){vaultKey=null;manifest=null;dropSession();status().textContent=err.name==='OperationError'?'密码不正确，或加密文件完整性校验失败。':err.message;button.disabled=false;}
