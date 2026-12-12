@@ -131,4 +131,25 @@ body,button,input,textarea,select,.num,.qbadge,.status,.footnote,.count,.highlig
 .practice-star:hover,.practice-star:focus-visible{background:#fff7e6;border-color:#efdfbd;color:#d99820}
 button.discard-attempt{background:#fff;color:#b44c3b;border:1px solid #dca99f}
 button.discard-attempt:hover{background:#fff0ed}
-</style><style>.wrong-select-row{display:flex;gap:14px;align-items:flex-start;padding:12px 6px;border-bottom:1px solid #e2e7ed;cursor:pointer}.wrong-select-row input,.dialog #wrong-all{width:18px;height:18px;accent-color:#477fe0;flex:none;margin-top:3px}.wrong-select-row>div{flex:1;min-width:0}.wrong-select-row p{margin:5px 0}.wrong-select-row:has(input:checked){background:#edf4ff}.dialog #wrong-selection-list{max-height:54vh;overflow:auto}.dialog #wrong-remove:disabled{opacity:.45;cursor:not-allowed}</style><script src="vault.js?v=bbe013f6a736" data-release="bbe013f6a736"></script></body></html>
+</style><style>.wrong-select-row{display:flex;gap:14px;align-items:flex-start;padding:12px 6px;border-bottom:1px solid #e2e7ed;cursor:pointer}.wrong-select-row input,.dialog #wrong-all{width:18px;height:18px;accent-color:#477fe0;flex:none;margin-top:3px}.wrong-select-row>div{flex:1;min-width:0}.wrong-select-row p{margin:5px 0}.wrong-select-row:has(input:checked){background:#edf4ff}.dialog #wrong-selection-list{max-height:54vh;overflow:auto}.dialog #wrong-remove:disabled{opacity:.45;cursor:not-allowed}</style><style>
+/* Keep the login form in view on shorter laptop and split-screen windows. */
+@media (max-height: 780px) {
+  .login { padding-top: clamp(12px, 3vh, 24px); }
+  .login h1 { padding-inline: 12px; line-height: 1.35; }
+  .login .wave {
+    min-height: 0;
+    margin-top: clamp(10px, 2.5vh, 20px);
+    padding-block: clamp(35px, 8vh, 60px) clamp(30px, 7vh, 52px);
+  }
+  .login .wave::after { top: -97px; }
+  .login .bottomwave { bottom: -112px; }
+  .login .seat { margin-bottom: clamp(8px, 2.5vh, 18px); }
+  .login .loginbox { padding-block: clamp(12px, 3vh, 23px); }
+  .login .loginbox h2 { margin-bottom: 12px; }
+  .login .field { margin-block: 10px; }
+  .login .field input { padding-block: 9px; }
+  .login .loginbuttons { margin-top: 12px; }
+  .login .loginbuttons button { padding-block: 9px; }
+  .login .loginhint { margin-top: 10px; }
+}
+</style><script src="vault.js?v=bcb7cc59738d" data-release="bcb7cc59738d"></script></body></html>
