@@ -259,8 +259,19 @@ function questionText(v,mathNotation=false){
  }
  return out+esc(text.slice(last));
 }
+function orderStemParagraphs(text){
+ const question=text.match(/((?:将|把)(?:以上|上述|下列)(?:[ \t　]*[0-9０-９一二三四五六七八九十]+[ \t　]*个?)?[ \t　]*(?:句子|语句|文字|文段|段落)(?:重新|按[^，。！？\n]+)?(?:排列|排序)[^\n]*)$/);
+ if(!question)return text;
+ const body=text.slice(0,question.index).trimEnd();
+ const numbers='①②③④⑤⑥⑦⑧⑨⑩';
+ const marks=[...body.matchAll(/[①②③④⑤⑥⑦⑧⑨⑩]/g)];
+ if(marks.length<3||marks.some((m,i)=>m[0]!==numbers[i]||!body.slice(m.index+1,marks[i+1]?.index??body.length).trim()))return text;
+ const paragraphs=marks.map((m,i)=>body.slice(m.index,marks[i+1]?.index??body.length).trim());
+ const intro=body.slice(0,marks[0].index).trimEnd();
+ return [...(intro?[intro]:[]),...paragraphs,question[0]].join('\n');
+}
 function questionParagraphs(v,mathNotation=false){
- return String(v??'').replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line,mathNotation)+'</p>').join('');
+ return orderStemParagraphs(String(v??'')).replace(/([（(])[ \t\u3000\n]*([）)])/g,'$1  $2').split(/\n/).map(line=>'<p>'+questionText(line,mathNotation)+'</p>').join('');
 }
 function prompt(q,exam=true){
  const body=promptContent(q,exam);
