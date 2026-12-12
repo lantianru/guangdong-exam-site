@@ -2,14 +2,14 @@
 const TITLE='广东省2027年度选调优秀大学毕业生笔试',KEY='gd-exam-v3',bank=window.BUILTIN_BANK||[],scans=window.SCAN_LIBRARY||{},MATERIAL_BACKGROUNDS=['#ffffff','#c6e5c9','#cbdde2','#e8e5d8','#dbdcef','#f4e6bd'],HIGHLIGHT_YELLOW='#ffff00';
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=(k,d)=>{if(k.startsWith('cloud:')&&window.EXAM_CLOUD?.active)return window.EXAM_CLOUD.read(k.slice(6),d);try{return JSON.parse(localStorage.getItem(KEY+':'+k))??d}catch{return d}},put=(k,v)=>{if(k.startsWith('cloud:')&&window.EXAM_CLOUD?.active)return window.EXAM_CLOUD.update(k.slice(6),v);try{localStorage.setItem(KEY+':'+k,JSON.stringify(v))}catch(e){alert('本地存储空间不足，请先导出备份。');throw e}};
-let user=sessionStorage.getItem(KEY+':user')||'',mode='',tab='select',paper=null,kind='objective',run=null,pos=0,mat=0,scanpage=1,timer=null,record=null,pending=null,viewScan=null,font=load('font',17),reviewFilter='all';
-let highlightBrush=null,highlightRun=null,materialBackground=load('materialBackground',MATERIAL_BACKGROUNDS[0]);
+let user=sessionStorage.getItem(KEY+':user')||'',mode='',tab='select',paper=null,kind='objective',run=null,pos=0,mat=0,scanpage=1,timer=null,record=null,pending=null,viewScan=null,materialFont=Math.max(13,Math.min(34,Number(load('font',17))||17)),questionZoom=load('questionZoom',0),autoAdvance=load('autoAdvance',false)===true,reviewFilter='all';
+let materialBackground=load('materialBackground',MATERIAL_BACKGROUNDS[0]);
 if(!MATERIAL_BACKGROUNDS.includes(materialBackground))materialBackground=MATERIAL_BACKGROUNDS[0];
 const removeRecord=k=>k.startsWith('cloud:')?window.EXAM_CLOUD.update(k.slice(6),undefined):localStorage.removeItem(KEY+':'+k);
 const u=k=>window.EXAM_CLOUD?.active?'cloud:'+k:'u:'+user+':'+k, history=()=>load(u('history'),[]), overrides=()=>load(u('keys'),{}), wrongs=()=>load(u('wrongs'),{}), allQ=()=>paper[kind].questions, cur=()=>allQ()[pos], getKey=q=>overrides()[q.uid]?.answer||q.answer||'', category=q=>overrides()[q.uid]?.section||q.section||'综合题', uid=q=>q.uid||paper.id+'-'+kind+'-'+q.id, abc='ABCD';
 const clock=s=>{s=Math.max(0,Math.floor(s));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')},pct=(n,d)=>d?(100*n/d).toFixed(1):'—',words=t=>Array.from((t||'').replace(/\s/g,'')).length;
 const index=new Map();for(const p of bank)for(const k of ['objective','essay'])for(const q of p[k]?.questions||[])index.set(q.uid,{q,p,k});
-const acc=()=>u('run:'+paper.id+':'+kind);document.documentElement.style.setProperty('--size',font+'px');
+const acc=()=>u('run:'+paper.id+':'+kind);applyTextSettings();
 function header(right='',exam=false){return `<header class="top"><div class="identity">${exam?'<div class="candidate"><div class="avatar"></div><span>'+esc(user)+'</span></div>':''}<div class="heading">${TITLE}<br><strong>行政职业能力测验/申论</strong></div></div><div class="right">${right}</div></header>`}
 function dialog(title,body,actions='',wide=false){modal.innerHTML=`<div class="dialogshade"><div class="dialog ${wide?'wide':''}"><h2>${esc(title)}</h2>${body}<div class="dialogfooter">${actions||'<button class="blue" onclick="closeDialog()">关闭</button>'}</div></div></div>`}function closeDialog(){modal.innerHTML='';viewScan=null}function stop(){clearInterval(timer);timer=null}
 
@@ -223,7 +223,7 @@ function startFromPreExam(){
 function start(){let now=Date.now();run={id:String(now)+'-'+Math.random().toString(36).slice(2),start:now,end:duration(paper,kind)?now+duration(paper,kind)*60000:null,answers:{},flags:{},highlights:{},pages:{},finished:false,pos:0,mat:0};pos=0;mat=0;scanpage=cur().scanPage||1;save();begin()}
 function save(){if(!paper||!run||run.finished)return;run.pos=pos;run.mat=mat;run.page=scanpage;run.ids=allQ().map(q=>q.uid);put(acc(),run);sessionStorage.setItem(KEY+':active',JSON.stringify({paper:paper.id,kind,ids:allQ().map(q=>q.uid),title:paper.title,type:paper.type}))}
 function alive(){if(!run||run.finished)return false;if(run.end&&Date.now()>=run.end){finish(true);return false}return true}
-function begin(){closeDialog();mode='exam';if(highlightRun!==run.id){highlightRun=run.id;highlightBrush=null}save();renderExam();stop();timer=setInterval(tick,200);tick()}
+function begin(){closeDialog();mode='exam';save();renderExam();stop();timer=setInterval(tick,200);tick()}
 function tick(){if(mode!=='exam'||!run||run.finished)return;if(run.end&&Date.now()>=run.end){finish(true);return}let e=$('#timer');if(e)e.textContent=clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}
 function materialGroupKey(q){
  if(kind==='essay')return JSON.stringify(['essay',(index.get(q.uid)?.p||paper).id]);
@@ -235,7 +235,7 @@ function materialGroupKey(q){
 
 function move(i){if(!alive()||i<0||i>=allQ().length||i===pos)return;let old=cur(),oldGroup=materialGroupKey(old);run.pages[uid(old)]=scanpage;pos=i;let nextGroup=materialGroupKey(cur());const changedGroup=!oldGroup||oldGroup!==nextGroup;if(changedGroup)mat=0;scanpage=run.pages[uid(cur())]||(cur().pageMode&&old.scanId===cur().scanId?Math.min(cur().scanEndPage||Infinity,Math.max(cur().scanPage||1,scanpage)):cur().scanPage||1);save();renderExam();if(kind==='essay'&&changedGroup){const sc=$('.materialscroll');if(sc)sc.scrollTop=0}}
 
-function answer(a){if(!alive())return;let q=cur(),id=uid(q),old=run.answers[id]||'';run.answers[id]=q.multi?[...new Set(old.includes(a)?old.replace(a,''):old+a)].sort().join(''):old===a?'':a;save();document.querySelectorAll('.choicebar button').forEach(b=>b.classList.toggle('selected',(run.answers[id]||'').includes(b.dataset.choice||b.textContent)));$('.num.current')?.classList.toggle('done',!!run.answers[id])}
+function answer(a){if(!alive())return;let q=cur(),id=uid(q),old=run.answers[id]||'';run.answers[id]=q.multi?[...new Set(old.includes(a)?old.replace(a,''):old+a)].sort().join(''):old===a?'':a;save();document.querySelectorAll('.choicebar button').forEach(b=>b.classList.toggle('selected',(run.answers[id]||'').includes(b.dataset.choice||b.textContent)));$('.num.current')?.classList.toggle('done',!!run.answers[id]);if(autoAdvance&&!q.multi&&run.answers[id]&&pos+1<allQ().length)move(pos+1)}
 function flag(){if(!alive())return;run.flags[uid(cur())]=!run.flags[uid(cur())];save();renderExam()}
 function img(p,cl='qimage'){return p?`<div class="exam-image-frame"><img class="${cl}" src="${esc(p)}" alt="原题截图" draggable="false"><div class="image-tools"><button class="mini" onclick="zoomExamImage(this)">放大查看</button></div></div>`:''}
 function nav(){let groups=[];allQ().forEach((q,i)=>{let name=displaySection(q);if(groups.at(-1)?.name!==name)groups.push({name,items:[]});groups.at(-1).items.push([q,i])});return `<aside class="nav">${groups.map(g=>`<section><h4>${'一二三四五六七八九十'[groups.indexOf(g)]||groups.indexOf(g)+1}、${esc(g.name)}</h4><div class="nums">${g.items.map(([q,i])=>`<button class="num ${run.answers[uid(q)]?'done':''} ${pos===i?'current':''} ${run.flags[uid(q)]?'flag':''}" onclick="move(${i})" title="题号 ${esc(q.id)}">${paper.id.startsWith('random-')?i+1:esc(q.id)}</button>`).join('')}</div></section>`).join('')}</aside>`}
@@ -287,7 +287,7 @@ function promptContent(q,exam=true){
 }
 
 
-function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:4),judgment=q.options?.length===2;return `<div class="questionpane ${category(q)==='资料分析'?'data-question':'compact-question'}"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div style="min-width:0;flex:1">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button onclick="settings()">⚙</button></div></div></div></div>`}
+function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:4),judgment=q.options?.length===2;return `<div class="questionpane ${category(q)==='资料分析'?'data-question':'compact-question'}"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div class="question-copy">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button onclick="settings()">⚙</button></div></div></div></div>`}
 function materials(q){let origin=index.get(q.uid)?.p||paper;let m=origin[kind]?.materials||[];return kind==='essay'?m:q.materialIds?.length?m.filter(x=>q.materialIds.includes(x.id)):m}
 function materialMarkup(m,rs=[]){
  const raw=String(m.text||'').replace(/\r\n/g,'\n')
@@ -323,51 +323,40 @@ function materialHighlightKey(m){
 }
 function marked(m){return materialMarkup(m,run.highlights?.[materialHighlightKey(m)]||[])}
 function setMaterialBackground(color){
- if(!MATERIAL_BACKGROUNDS.includes(color))return;
+ if(kind!=='essay'||!MATERIAL_BACKGROUNDS.includes(color))return;
  put('materialBackground',color);
  materialBackground=color;
- syncHighlightBrush();
+ syncMaterialBackground();
 }
-function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="fontChange(1)">+</button><button onclick="fontChange(-1)">−</button>${m?`<button class="mini yellow-brush" data-brush="${HIGHLIGHT_YELLOW}" aria-pressed="false" onclick="toggleHighlightBrush('${HIGHLIGHT_YELLOW}')" title="亮黄色荧光笔">荧光笔</button><button class="mini" data-brush="" aria-pressed="false" onclick="toggleHighlightBrush('')">橡皮</button><button class="mini" onclick="clearMarks()">清除标注</button>`:''}</div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<div class="material-content"><strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}</div>`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m?`<div class="highlightbar" role="group" aria-label="材料背景颜色"><span>背景颜色</span>${MATERIAL_BACKGROUNDS.map((c,i)=>`<button class="swatch" data-material-background="${c}" aria-pressed="false" style="background:${c}" onclick="setMaterialBackground('${c}')" aria-label="${['白色','浅绿','浅蓝','浅灰','淡紫','浅黄'][i]}背景"></button>`).join('')}</div>`:''}</div>`}
+function materialPane(q){let ms=materials(q);mat=Math.max(0,Math.min(mat,ms.length-1));let m=ms[mat];return `<div class="materialpane"><div class="materialtabs">材料：${ms.map((m,i)=>`<button class="${mat===i?'active':''}" onclick="switchMat(${i})">${i+1}</button>`).join('')}<span style="flex:1"></span><button onclick="changeMaterialFont(1)">+</button><button onclick="changeMaterialFont(-1)">−</button>${m?`<button class="mini yellow-brush" onmousedown="event.preventDefault()" onclick="applySelectionMark('${HIGHLIGHT_YELLOW}')" title="选中文字后点击高亮">荧光笔</button><button class="mini" onmousedown="event.preventDefault()" onclick="applySelectionMark('')" title="选中文字后点击擦除高亮">橡皮</button>`:''}</div><div class="materialscroll">${kind==='essay'?`<div class="essay-instructions"><strong>注意事项</strong><div>一、本套申论试题分材料和问题两部分。</div><div>二、本套试题共有${allQ().length}个问题，${duration(paper,kind)?'总时限为'+duration(paper,kind)+'分钟。':'正计时，不限时。'}</div><div>三、请务必按题号顺序在指定区域内作答。</div></div>`:''}${m?`<div class="material-content"><strong>${esc(m.title)}</strong>${m.note?`<p class="muted">${esc(m.note)}</p>`:""}<div id="materialtext" class="materialtext">${marked(m)}</div>${(m.figureKeys||[]).map(k=>vaultImg(k,'figure-preview','资料分析图表')).join('')}${(m.images||[]).map(x=>img(x)).join('')}</div>`:'<p class="muted">原资料未单独提取材料；请看原卷页。</p>'}</div>${m&&kind==='essay'?`<div class="highlightbar" role="group" aria-label="材料背景颜色"><span>背景颜色</span>${MATERIAL_BACKGROUNDS.map((c,i)=>`<button class="swatch" data-material-background="${c}" aria-pressed="false" style="background:${c}" onclick="setMaterialBackground('${c}')" aria-label="${['白色','浅绿','浅蓝','浅灰','淡紫','浅黄'][i]}背景"></button>`).join('')}</div>`:''}</div>`}
 function switchMat(i){if(!alive()||!Number.isInteger(i)||i<0||i>=materials(cur()).length||mat===i)return;mat=i;save();renderExam();if(kind!=='objective'){let active=$('.materialscroll');if(active)active.scrollTop=0}}
-function syncHighlightBrush(){
- const active=$('#materialtext');
- document.querySelectorAll('.materialtext').forEach(e=>e.classList.toggle('brush-enabled',e===active&&highlightBrush!==null));
- document.querySelectorAll('.material-content').forEach(e=>e.style.setProperty('--material-background',materialBackground));
+function syncMaterialBackground(){
+ document.querySelectorAll('.material-content').forEach(e=>e.style.setProperty('--material-background',kind==='essay'?materialBackground:'transparent'));
  document.querySelectorAll('[data-material-background]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.materialBackground===materialBackground)));
- document.querySelectorAll('.materialtabs [data-brush]').forEach(b=>b.setAttribute('aria-pressed',String(highlightBrush!==null&&b.dataset.brush===highlightBrush)));
 }
-function toggleHighlightBrush(c){
- if(!alive()||mode!=='exam'||(c!==''&&c!==HIGHLIGHT_YELLOW))return;
- highlightBrush=highlightBrush===c?null:c;
- getSelection()?.removeAllRanges();syncHighlightBrush();
-}
-function applyHighlightBrush(e,expectedRun,expectedBrush){
- if(mode!=='exam'||run?.id!==expectedRun||highlightBrush!==expectedBrush||expectedBrush===null||!alive()||e!==$('#materialtext'))return;
- const s=getSelection();if(!s?.rangeCount||s.isCollapsed)return;
- const r=s.getRangeAt(0);if(!e.contains(r.startContainer)||!e.contains(r.endContainer))return;
- const a=r.cloneRange();a.selectNodeContents(e);a.setEnd(r.startContainer,r.startOffset);
- const st=a.toString().length,len=r.toString().length,m=materials(cur())[mat];
- if(!m||!len||!r.toString().trim())return;
- const key=materialHighlightKey(m);
- (run.highlights??={});
- (run.highlights[key]??=[]).push({a:st,b:st+len,c:expectedBrush});
- const sc=e.closest('.materialscroll'),top=sc?.scrollTop||0;
- save();s.removeAllRanges();e.innerHTML=marked(m);if(sc)sc.scrollTop=top;
-}
-document.addEventListener('pointerup',e=>{
- if(highlightBrush===null||mode!=='exam'||e.button!==0)return;
- const active=$('#materialtext');if(!active||!active.contains(e.target))return;
- const id=run?.id,brush=highlightBrush;
- requestAnimationFrame(()=>applyHighlightBrush(active,id,brush));
-});
-document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&highlightBrush!==null&&mode==='exam'&&!modal.innerHTML&&!document.querySelector('#exam-image-zoom')){
-  highlightBrush=null;getSelection()?.removeAllRanges();syncHighlightBrush();
- }
-});
 
-function clearMarks(){if(!alive())return;let m=materials(cur())[mat];if(m){if(run.highlights)delete run.highlights[materialHighlightKey(m)];save();$('#materialtext').innerHTML=marked(m)}}
+function applySelectionMark(color){
+ if(mode!=='exam'||!alive())return;
+ const text=$('#materialtext'),selection=getSelection();
+ if(!text||!selection?.rangeCount||selection.isCollapsed)return;
+ const range=selection.getRangeAt(0);
+ if(!text.contains(range.startContainer)||!text.contains(range.endContainer)||!range.toString().trim())return;
+ const material=materials(cur())[mat];
+ if(!material)return;
+ const before=range.cloneRange();
+ before.selectNodeContents(text);
+ before.setEnd(range.startContainer,range.startOffset);
+ const start=before.toString().length;
+ const key=materialHighlightKey(material);
+ run.highlights??={};
+ (run.highlights[key]??=[]).push({a:start,b:start+range.toString().length,c:color});
+ const scroll=text.closest('.materialscroll'),top=scroll?.scrollTop||0;
+ save();
+ selection.removeAllRanges();
+ text.innerHTML=marked(material);
+ if(scroll)scroll.scrollTop=top;
+}
+
 function essayBody(q){return `<div class="split">${materialPane(q)}<div class="essayright"><div class="essayprompt"><strong>问题${esc(q.id)}：</strong>${esc(q.stem)}</div><div class="essaywrite"><div class="savebar"><button onclick="save()">保存</button>${reportButton(q)}<span>自动保存</span></div><textarea placeholder="请输入答案内容" oninput="writeEssay(this.value)">${esc(run.answers[uid(q)]||'')}</textarea><div class="count" id="wc">${words(run.answers[uid(q)])} / ${q.limit||1000}</div></div><div class="essaytabs">${allQ().map((x,i)=>`<button class="${pos===i?'active':''}" onclick="move(${i})">问题${esc(x.id)}</button>`).join('')}</div></div></div>`}
 function writeEssay(v){if(!alive())return;run.answers[uid(cur())]=v;save();$('#wc').textContent=words(v)+' / '+(cur().limit||1000);$('#wc').classList.toggle('over',words(v)>(cur().limit||1000))}
 function refreshExamNav(){
@@ -438,18 +427,49 @@ function renderExam(){
      splitEl.hidden=true;single.hidden=false;single.innerHTML=qbody(q);
      for(const el of host.children){el.hidden=true;el.querySelector('.materialtext')?.removeAttribute('id')}
    }
-   refreshExamNav();syncHighlightBrush();scheduleExamImages(pos);return;
+   refreshExamNav();syncMaterialBackground();scheduleExamImages(pos);return;
  }
  const oldMat=$('.materialscroll')?.scrollTop||0;
  app.innerHTML=`<div class="screen">${header(`<div>机位号：111<br>${run.end?'剩余时间':'已用时间'}：<span id="timer" class="timer">${clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}</span></div><button onclick="leaveExam()">暂离</button><button class="orange" onclick="confirmFinish()">交卷</button>`,true)}<div class="exam">${essayBody(q)}</div></div>`;
- if($('.materialscroll'))$('.materialscroll').scrollTop=oldMat;syncHighlightBrush();scheduleExamImages(pos);
+ if($('.materialscroll'))$('.materialscroll').scrollTop=oldMat;syncMaterialBackground();scheduleExamImages(pos);
 }
 
 function leaveExam(){save();dialog('返回首页','<p>请选择如何处理本次作答。</p><p>保存进度：下次进入可继续，限时试卷计时不会暂停。</p><p>放弃作答：清除本次未交卷的答题、计时和标记，下次重新开始。</p>','<button onclick="closeDialog()">继续作答</button><button class="discard-attempt" onclick="confirmAbandon()">放弃作答</button><button class="blue" onclick="returnSaved()">保存并返回</button>')}
 function returnSaved(){if(!paper||!run||run.finished)return;save();let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;sessionStorage.removeItem(KEY+':active');home(dest)}
 function confirmAbandon(){if(!paper||!run||run.finished)return;dialog('确认放弃作答','<p>本次未交卷的作答、计时和标记将被清除，且不会生成成绩或新增错题。</p><p>已交卷的历史成绩、原有错题和待纠错记录均不受影响。</p><p>下次进入时将重新开始；随机刷题会重新抽题。</p>','<button onclick="leaveExam()">取消</button><button class="discard-attempt" onclick="abandonAttempt()">确认放弃并返回</button>')}
 function abandonAttempt(){if(!paper||!run||run.finished)return;let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;try{removeRecord(acc());sessionStorage.removeItem(KEY+':active')}catch(e){alert('未能清除本次进度，请重试。');return}stop();run=null;home(dest)}
-function settings(){dialog('显示设置',`<p>字体：<button onclick="fontChange(-1)">−</button> <span id="fontsize">${font}</span> <button onclick="fontChange(1)">＋</button></p><p class="muted">沿用机考楷体，调整不暂停计时。</p>`)}function fontChange(d){font=Math.max(13,Math.min(26,font+d));put('font',font);document.documentElement.style.setProperty('--size',font+'px');if($('#fontsize'))$('#fontsize').textContent=font}
+function applyTextSettings(){
+ const root=document.documentElement.style;
+ root.setProperty('--question-size',17*(1+([0,50,100].includes(questionZoom)?questionZoom:0)/100)+'px');
+ root.setProperty('--material-size',materialFont+'px');
+}
+function changeMaterialFont(delta){
+ materialFont=Math.max(13,Math.min(34,materialFont+delta));
+ put('font',materialFont);
+ applyTextSettings();
+}
+function setQuestionZoom(zoom){
+ questionZoom=zoom;
+ put('questionZoom',zoom);
+ applyTextSettings();
+ settings();
+}
+function setAutoAdvance(enabled){
+ autoAdvance=enabled;
+ put('autoAdvance',enabled);
+ settings();
+}
+function settings(){
+ const choice=(label,pressed,action)=>`<button aria-pressed="${pressed}" onclick="${action}">${label}</button>`;
+ dialog('作答设置',
+  '<div class="exam-settings"><div class="tools">'+
+  choice('手动切换下一题',!autoAdvance,'setAutoAdvance(false)')+
+  choice('自动切换下一题',autoAdvance,'setAutoAdvance(true)')+
+  '</div><div class="tools">'+
+  [[0,'原始大小'],[50,'放大50%'],[100,'放大100%']].map(([zoom,label])=>choice(label,questionZoom===zoom,'setQuestionZoom('+zoom+')')).join('')+
+  '</div><p class="muted">多选题仍需手动切换。</p></div>');
+}
+
 function confirmFinish(){if(!alive())return;let n=allQ().filter(q=>run.answers[uid(q)]).length;dialog('确认交卷',`<p>已作答 ${n} / ${allQ().length} 题，未作答 ${allQ().length-n} 题。</p><p>交卷后显示解析，无法修改本次作答。</p>`,`<button onclick="closeDialog()">继续作答</button><button class="orange" onclick="finish(false)">确认交卷</button>`)}
 
 function displaySection(q){let c=category(q);if(c==='数量分析')return '数学运算';return c}
