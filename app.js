@@ -514,7 +514,7 @@ refreshSources().catch(e=>console.error(e)).finally(()=>window.EXAM_CLOUD?window
 const cloud = window.EXAM_CLOUD = (()=>{
  const url='https://jkramveioubarrsaxexc.supabase.co', api='sb_publishable_Hdz25gEtqRCnP7sN-LhErw_ARBdh-TR', enabled=url.startsWith('https://');
  const marker=KEY+':cloud-active';
- let auth, state, slot, timer, busy, conflict=false, label='登录云端', release;
+ let auth, accountLabel, state, slot, timer, busy, conflict=false, label='登录云端', release;
  function status(s){
   label=s;
   const b=document.getElementById('cloud-status');
@@ -564,7 +564,7 @@ const cloud = window.EXAM_CLOUD = (()=>{
      if(version!==sent.version+1)throw Error();
      persist({...state,version,dirty:sent!==state});
     }
-    status('已同步 · '+auth.user.email);
+    status('已同步 · '+accountLabel);
    }catch{status('未同步 · 点击重试')}
    finally{busy=null}
   })();
@@ -582,8 +582,9 @@ const cloud = window.EXAM_CLOUD = (()=>{
   }
   return data;
  }
- async function loginCloud(email,password){
+ async function loginCloud(email,password,displayName=email){
   auth=await request('/auth/v1/token?grant_type=password',{email,password});
+  accountLabel=displayName;
   const id=auth.user.id;
   if(sessionStorage.getItem(marker)&&sessionStorage.getItem(marker)!==id)throw Error('different');
   slot=KEY+':cloud:'+url+':'+id;
@@ -604,13 +605,13 @@ const cloud = window.EXAM_CLOUD = (()=>{
    }
   }else if(!remote){
    const old=legacy();
-   if(Object.keys(old).length&&confirm('云端为空。确认本浏览器「'+user+'」的成绩、错题、待纠错、星标及进度均属于你，并复制到 '+email+' 吗？取消将使用空云端档案，原记录保留。'))
+   if(Object.keys(old).length&&confirm('云端为空。确认本浏览器「'+user+'」的成绩、错题、待纠错、星标及进度均属于你，并复制到 '+displayName+' 吗？取消将使用空云端档案，原记录保留。'))
     next={version:0,data:old,dirty:true};
   }
   persist(next);
   if(!sessionStorage.getItem(marker))sessionStorage.removeItem(KEY+':active');
   sessionStorage.setItem(marker,id);
-  status(conflict?'版本冲突 · 已保留本机':state.dirty?'待同步':'云端 · '+email);
+  status(conflict?'版本冲突 · 已保留本机':state.dirty?'待同步':'云端 · '+displayName);
   closeDialog();
   if(state.dirty)sync();
   restore();
@@ -625,26 +626,54 @@ const cloud = window.EXAM_CLOUD = (()=>{
   a.href=URL.createObjectURL(new Blob([JSON.stringify(state.data)],{type:'application/json'}));
   a.download='exam-cloud-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
  }
+ async function usernameAlias(username){
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(username)));
+  return Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('').slice(0,40)+'@exam-account.invalid';
+ }
  function panel(){
   if(state){
-   dialog('云端记录', '<p>'+esc(auth.user.email)+' · '+esc(label)+'</p><p>换设备前请先同步并退出，另一台设备重新登录后读取最新记录。请勿同时作答。</p>'+
+   dialog('云端记录', '<p>'+esc(accountLabel)+' · '+esc(label)+'</p><p>换设备前请先同步并退出，另一台设备重新登录后读取最新记录。请勿同时作答。</p>'+
     (conflict?'<p>另一设备已更新。请先下载本机备份，再选择是否使用云端版本。</p>':''),
     '<button onclick="cloud.backup()">备份本机</button><button onclick="closeDialog()">返回</button>'+
     (conflict?'<button onclick="cloud.reloadRemote()">使用云端版本</button>':'<button onclick="closeDialog();cloud.sync()">立即同步</button>'));
    return;
   }
-  dialog('登录云端账号','<p>本地档案 '+esc(user)+' · 请输入个人邮箱和独立密码，请勿使用题库密码。仅在可信设备登录，记录将缓存在本机。</p><form id="cloud-form"><input required type="email" autocomplete="username" placeholder="个人邮箱"><input required type="password" autocomplete="current-password" placeholder="个人密码"><button class="blue">登录并同步</button><p role="status"></p></form>','<button id="cloud-cancel">继续本地使用</button>');
+  dialog('登录云端账号','<p>本地档案 '+esc(user)+'。首次使用请设置云端用户名和个人密码，换设备时用同一组凭证登录。请勿使用题库密码。</p>'+
+   '<form id="cloud-form"><label>云端用户名 <input name="identifier" required autocomplete="username" maxlength="254" value="'+esc(/^[a-zA-Z0-9_-]{3,32}$/.test(user)?user:'')+'"></label> '+
+   '<label>个人密码 <input name="password" required type="password" autocomplete="current-password" maxlength="72"></label>'+
+   '<div class="tools"><button class="blue" type="submit" value="login">登录并同步</button><button type="submit" value="register">首次创建账号</button></div>'+
+   '<p class="muted">用户名可用 3–32 个英文字母、数字、下划线或连字符。注册密码至少 10 个字符。已有邮箱账号可在用户名框输入原邮箱。</p><p role="status"></p></form>',
+   '<button id="cloud-cancel">继续本地使用</button>');
   const form=document.getElementById('cloud-form'),cancel=document.getElementById('cloud-cancel');
   cancel.onclick=()=>{sessionStorage.removeItem(marker);sessionStorage.removeItem(KEY+':active');closeDialog();home()};
   form.onsubmit=async e=>{
-   e.preventDefault();cancel.disabled=form.elements[2].disabled=true;
-   const pwd=form.elements[1].value;form.elements[1].value='';
-   try{await loginCloud(form.elements[0].value.trim(),pwd)}
-   catch(err){
+   e.preventDefault();
+   const register=e.submitter?.value==='register';
+   const identifier=form.elements.identifier.value.trim();
+   const username=identifier.toLowerCase(),isUsername=/^[a-z0-9_-]{3,32}$/.test(username);
+   const password=form.elements.password.value;
+   const feedback=form.querySelector('[role=status]');
+   if((register||!identifier.includes('@'))&&!isUsername){feedback.textContent='请填写有效的云端用户名。';return}
+   if(register&&(password.length<10||new TextEncoder().encode(password).length>72)){
+    feedback.textContent='密码至少 10 个字符，且 UTF-8 编码不超过 72 字节。';return;
+   }
+   const buttons=[...form.querySelectorAll('button'),cancel];
+   buttons.forEach(b=>b.disabled=true);
+   form.elements.password.value='';
+   let created=false;
+   try{
+    if(register){await request('/functions/v1/exam-register',{username,password});created=true}
+    await loginCloud(isUsername?await usernameAlias(username):identifier,password,isUsername?username:identifier);
+   }catch(err){
     if(state){location.reload();return}
     release?.();auth=null;
-    form.querySelector('p').textContent=err.message==='lock'?'请关闭同账号的其他标签页。':err.message==='different'?'请使用上次的云端账号，或先返回本地模式。':'登录或读取失败，请检查账号、密码和网络。';
-    cancel.disabled=form.elements[2].disabled=false;
+    feedback.textContent=created?'账号已创建，请用刚设的密码重新登录。':
+      err.message==='lock'?'请关闭同账号的其他标签页。':
+      err.message==='different'?'请使用上次的云端账号，或先返回本地模式。':
+      register&&err.message==='409'?'用户名已有账号，请登录或另选用户名。':
+      register&&err.message==='429'?'今天的注册次数已用完，请稍后再试。':
+      register&&err.message==='400'?'用户名或密码不符合要求。':'登录或连接失败，请检查用户名、密码和网络。';
+    buttons.forEach(b=>b.disabled=false);
    }
   };
  }
