@@ -260,7 +260,7 @@ function questionText(v,mathNotation=false){
  return out+esc(text.slice(last));
 }
 function orderStemParagraphs(text){
- const question=text.match(/((?:将|把)(?:以上|上述|下列)(?:[ \t　]*[0-9０-９一二三四五六七八九十]+[ \t　]*个?)?[ \t　]*(?:句子|语句|文字|文段|段落)(?:重新|按[^，。！？\n]+)?(?:排列|排序)[^\n]*)$/);
+ const question=text.match(/((?:请)?(?:将|把)(?:以上|上述|下列)(?:[ \t　]*[0-9０-９一二三四五六七八九十]+[ \t　]*个?)?[ \t　]*(?:句子|语句|文字|文段|段落)(?:重新|按[^，。！？\n]+)?(?:排列|排序)[^\n]*)$/);
  if(!question)return text;
  const body=text.slice(0,question.index).trimEnd();
  const numbers='①②③④⑤⑥⑦⑧⑨⑩';
