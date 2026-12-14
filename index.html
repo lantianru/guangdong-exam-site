@@ -157,6 +157,12 @@ button.discard-attempt:hover{background:#fff0ed}
 .question-copy{min-width:0;flex:1}
 .question-copy .stem,.question-copy .options{font-size:var(--question-size,17px)}
 .materialscroll,.essayprompt,.essaywrite textarea{font-size:var(--material-size,17px)}
-.exam-settings .tools+.tools{margin-top:12px}
-.exam-settings button[aria-pressed="true"]{color:#315f9f;background:#eaf2ff;border-color:#477fe0}
-</style><script src="vault.js?v=e65710648290" data-release="e65710648290"></script></body></html>
+.exam-settings-menu{position:fixed;z-index:9;width:184px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #e3e8ee;border-radius:12px;padding:10px 9px;box-shadow:0 4px 16px #20354d20;font-size:14px;line-height:1.4}
+.exam-settings-menu button{display:flex;align-items:center;gap:7px;text-align:left;width:100%;min-width:0;min-height:31px;height:auto;padding:5px 6px;border:0;background:transparent;border-radius:5px;font:inherit;color:#333;white-space:nowrap}
+.exam-settings-menu button:hover,.exam-settings-menu button:focus-visible{background:#f0f5fd;outline:none}
+.exam-settings-menu button[aria-pressed="true"]{color:#477fe0}
+.exam-settings-menu .settings-tick{display:inline-block;flex:0 0 16px;width:16px;text-align:center;font-family:Arial,sans-serif;font-size:15px;color:#477fe0}
+.exam-settings-menu .settings-separator{height:1px;background:#e4e9ef;margin:6px 7px}
+.exam-settings-trigger[aria-expanded="true"]{color:#477fe0;border-color:#9db9ee;background:#f0f5fd}
+
+</style><script src="vault.js?v=5d5c6181caf3" data-release="5d5c6181caf3"></script></body></html>

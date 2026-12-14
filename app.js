@@ -11,7 +11,7 @@ const clock=s=>{s=Math.max(0,Math.floor(s));return [Math.floor(s/3600),Math.floo
 const index=new Map();for(const p of bank)for(const k of ['objective','essay'])for(const q of p[k]?.questions||[])index.set(q.uid,{q,p,k});
 const acc=()=>u('run:'+paper.id+':'+kind);applyTextSettings();
 function header(right='',exam=false){return `<header class="top"><div class="identity">${exam?'<div class="candidate"><div class="avatar"></div><span>'+esc(user)+'</span></div>':''}<div class="heading">${TITLE}<br><strong>行政职业能力测验/申论</strong></div></div><div class="right">${right}</div></header>`}
-function dialog(title,body,actions='',wide=false){modal.innerHTML=`<div class="dialogshade"><div class="dialog ${wide?'wide':''}"><h2>${esc(title)}</h2>${body}<div class="dialogfooter">${actions||'<button class="blue" onclick="closeDialog()">关闭</button>'}</div></div></div>`}function closeDialog(){modal.innerHTML='';viewScan=null}function stop(){clearInterval(timer);timer=null}
+function dialog(title,body,actions='',wide=false){closeSettingsMenu();modal.innerHTML=`<div class="dialogshade"><div class="dialog ${wide?'wide':''}"><h2>${esc(title)}</h2>${body}<div class="dialogfooter">${actions||'<button class="blue" onclick="closeDialog()">关闭</button>'}</div></div></div>`}function closeDialog(){closeSettingsMenu();modal.innerHTML='';viewScan=null}function stop(){clearInterval(timer);timer=null}
 
 
 const linkedPDF=new Set(window.EXAM_VAULT.available||[]);
@@ -292,7 +292,7 @@ function promptContent(q,exam=true){
 }
 
 
-function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:q.options?.length===5?5:4),judgment=q.options?.length===2;return `<div class="questionpane ${category(q)==='资料分析'?'data-question':'compact-question'}"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div class="question-copy">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button onclick="settings()">⚙</button></div></div></div></div>`}
+function qbody(q){let letters=abc.slice(0,q.options?.length===2?2:q.options?.length===5?5:4),judgment=q.options?.length===2;return `<div class="questionpane ${category(q)==='资料分析'?'data-question':'compact-question'}"><div class="qscroll"><div class="sectionname">${esc(displaySection(q))}</div><div class="stemrow"><span class="qbadge">${paper.id.startsWith('random-')?pos+1:esc(q.id)}</span><div class="question-copy">${prompt(q)}</div></div></div><div class="qfoot"><div class="choicebar"><span>${q.multi?"多选题 · 可选多个选项":"请作答"}</span>${[...letters].map(a=>`<button class="${(run.answers[uid(q)]||'').includes(a)?'selected':''}" data-choice="${a}" onclick="answer('${a}')">${judgment?esc(q.options[abc.indexOf(a)]):a}</button>`).join('')}</div><div class="movebar"><div class="tools">${pos>0?`<button onclick="move(${pos-1})">上一题</button>`:''}<button class="blue" onclick="move(${pos+1})" ${pos===allQ().length-1?'disabled':''}>下一题</button></div><div class="tools">${reportButton(q)}<button onclick="flag()">${run.flags[uid(q)]?'取消标记':'标记'}</button><button type="button" class="exam-settings-trigger" aria-label="作答设置" title="作答设置" aria-expanded="false" aria-controls="exam-settings-menu" onclick="settings(this)">⚙</button></div></div></div></div>`}
 function materials(q){let origin=index.get(q.uid)?.p||paper;let m=origin[kind]?.materials||[];return kind==='essay'?m:q.materialIds?.length?m.filter(x=>q.materialIds.includes(x.id)):m}
 function materialMarkup(m,rs=[]){
  const raw=String(m.text||'').replace(/\r\n/g,'\n')
@@ -404,6 +404,7 @@ function scheduleExamImages(at){
  vault.prefetch(keys);
 }
 function renderExam(){
+ closeSettingsMenu();
  const q=cur(),group=materialGroupKey(q),split=!!group;
  if(split)mat=Math.max(0,Math.min(mat,materials(q).length-1));
  if(kind==='objective'){
@@ -457,23 +458,67 @@ function setQuestionZoom(zoom){
  questionZoom=zoom;
  put('questionZoom',zoom);
  applyTextSettings();
- settings();
+ refreshSettingsMenu();
 }
 function setAutoAdvance(enabled){
  autoAdvance=enabled;
  put('autoAdvance',enabled);
- settings();
+ refreshSettingsMenu();
 }
-function settings(){
- const choice=(label,pressed,action)=>`<button aria-pressed="${pressed}" onclick="${action}">${label}</button>`;
- dialog('作答设置',
-  '<div class="exam-settings"><div class="tools">'+
-  choice('手动切换下一题',!autoAdvance,'setAutoAdvance(false)')+
-  choice('自动切换下一题',autoAdvance,'setAutoAdvance(true)')+
-  '</div><div class="tools">'+
-  [[0,'原始大小'],[50,'放大50%'],[100,'放大100%']].map(([zoom,label])=>choice(label,questionZoom===zoom,'setQuestionZoom('+zoom+')')).join('')+
-  '</div><p class="muted">多选题仍需手动切换。</p></div>');
+let settingsAnchor=null;
+function closeSettingsMenu(restoreFocus=false){
+ document.getElementById('exam-settings-menu')?.remove();
+ if(settingsAnchor){
+   settingsAnchor.setAttribute('aria-expanded','false');
+   if(restoreFocus&&settingsAnchor.isConnected)settingsAnchor.focus();
+ }
+ settingsAnchor=null;
 }
+function positionSettingsMenu(){
+ const menu=document.getElementById('exam-settings-menu');
+ if(!menu)return;
+ if(!settingsAnchor?.isConnected||!settingsAnchor.getClientRects().length){closeSettingsMenu();return}
+ const rect=settingsAnchor.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
+ menu.style.left=Math.max(8,Math.min(rect.right-w,window.innerWidth-w-8))+'px';
+ menu.style.top=Math.max(8,Math.min(rect.top-h-8,window.innerHeight-h-8))+'px';
+}
+function refreshSettingsMenu(){
+ const menu=document.getElementById('exam-settings-menu');
+ if(!menu)return;
+ const active=document.activeElement?.dataset?.setting;
+ const choice=(label,pressed,action,key)=>`<button type="button" data-setting="${key}" aria-pressed="${pressed}" onclick="${action}"><span class="settings-tick" aria-hidden="true">${pressed?'✓':''}</span><span>${label}</span></button>`;
+ menu.innerHTML=choice('手动切换下一题',!autoAdvance,'setAutoAdvance(false)','manual')+
+  choice('自动切换下一题',autoAdvance,'setAutoAdvance(true)','auto')+
+  '<div class="settings-separator" aria-hidden="true"></div>'+
+  [[0,'原始大小'],[50,'放大50%'],[100,'放大100%']].map(([zoom,label])=>choice(label,questionZoom===zoom,'setQuestionZoom('+zoom+')','zoom-'+zoom)).join('');
+ positionSettingsMenu();
+ if(active)menu.querySelector('[data-setting="'+active+'"]')?.focus({preventScroll:true});
+}
+function settings(anchor){
+ if(document.getElementById('exam-settings-menu')){closeSettingsMenu();return}
+ if(!anchor?.isConnected||mode!=='exam'||kind!=='objective')return;
+ settingsAnchor=anchor;
+ anchor.setAttribute('aria-expanded','true');
+ const menu=document.createElement('div');
+ menu.id='exam-settings-menu';
+ menu.className='exam-settings-menu';
+ menu.setAttribute('role','group');
+ menu.setAttribute('aria-label','作答设置（多选题仍需手动切换）');
+ document.body.appendChild(menu);
+ refreshSettingsMenu();
+}
+document.addEventListener('pointerdown',e=>{
+ const menu=document.getElementById('exam-settings-menu');
+ if(menu&&!menu.contains(e.target)&&!settingsAnchor?.contains(e.target))closeSettingsMenu();
+},true);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&document.getElementById('exam-settings-menu')){e.preventDefault();closeSettingsMenu(true)}
+});
+document.addEventListener('focusin',e=>{
+ const menu=document.getElementById('exam-settings-menu');
+ if(menu&&!menu.contains(e.target)&&!settingsAnchor?.contains(e.target))closeSettingsMenu();
+});
+window.addEventListener('resize',positionSettingsMenu);
 
 function confirmFinish(){if(!alive())return;let n=allQ().filter(q=>run.answers[uid(q)]).length;dialog('确认交卷',`<p>已作答 ${n} / ${allQ().length} 题，未作答 ${allQ().length-n} 题。</p><p>交卷后显示解析，无法修改本次作答。</p>`,`<button onclick="closeDialog()">继续作答</button><button class="orange" onclick="finish(false)">确认交卷</button>`)}
 
