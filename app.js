@@ -228,7 +228,7 @@ function startFromPreExam(){
 function start(){let now=Date.now();run={id:String(now)+'-'+Math.random().toString(36).slice(2),start:now,end:duration(paper,kind)?now+duration(paper,kind)*60000:null,answers:{},flags:{},highlights:{},pages:{},finished:false,pos:0,mat:0};pos=0;mat=0;scanpage=cur().scanPage||1;save();begin()}
 function save(){if(!paper||!run||run.finished)return;run.pos=pos;run.mat=mat;run.page=scanpage;run.ids=allQ().map(q=>q.uid);put(acc(),run);sessionStorage.setItem(KEY+':active',JSON.stringify({paper:paper.id,kind,ids:allQ().map(q=>q.uid),title:paper.title,type:paper.type}))}
 function alive(){if(!run||run.finished)return false;if(run.end&&Date.now()>=run.end){finish(true);return false}return true}
-function begin(){closeDialog();mode='exam';save();renderExam();stop();timer=setInterval(tick,200);tick()}
+function begin(){if(run.pausedAt!=null){const pausedFor=Math.max(0,Date.now()-run.pausedAt);run.start+=pausedFor;if(run.end)run.end+=pausedFor;delete run.pausedAt}closeDialog();mode='exam';save();renderExam();stop();timer=setInterval(tick,200);tick()}
 function tick(){if(mode!=='exam'||!run||run.finished)return;if(run.end&&Date.now()>=run.end){finish(true);return}let e=$('#timer');if(e)e.textContent=clock((run.end?run.end-Date.now():Date.now()-run.start)/1000)}
 function materialGroupKey(q){
  if(kind==='essay')return JSON.stringify(['essay',(index.get(q.uid)?.p||paper).id]);
@@ -440,8 +440,8 @@ function renderExam(){
  if($('.materialscroll'))$('.materialscroll').scrollTop=oldMat;syncMaterialBackground();scheduleExamImages(pos);
 }
 
-function leaveExam(){save();dialog('返回首页','<p>请选择如何处理本次作答。</p><p>保存进度：下次进入可继续，限时试卷计时不会暂停。</p><p>放弃作答：清除本次未交卷的答题、计时和标记，下次重新开始。</p>','<button onclick="closeDialog()">继续作答</button><button class="discard-attempt" onclick="confirmAbandon()">放弃作答</button><button class="blue" onclick="returnSaved()">保存并返回</button>')}
-function returnSaved(){if(!paper||!run||run.finished)return;save();let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;sessionStorage.removeItem(KEY+':active');home(dest)}
+function leaveExam(){save();dialog('返回首页','<p>请选择如何处理本次作答。</p><p>保存进度：下次进入可继续，保存后暂停计时，继续作答时从保存的时间恢复。</p><p>放弃作答：清除本次未交卷的答题、计时和标记，下次重新开始。</p>','<button onclick="closeDialog()">继续作答</button><button class="discard-attempt" onclick="confirmAbandon()">放弃作答</button><button class="blue" onclick="returnSaved()">保存并返回</button>')}
+function returnSaved(){if(!paper||!alive())return;run.pausedAt=Date.now();try{save()}catch(e){delete run.pausedAt;alert('未能保存本次进度，请重试。');return}stop();let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;sessionStorage.removeItem(KEY+':active');home(dest)}
 function confirmAbandon(){if(!paper||!run||run.finished)return;dialog('确认放弃作答','<p>本次未交卷的作答、计时和标记将被清除，且不会生成成绩或新增错题。</p><p>已交卷的历史成绩、原有错题和待纠错记录均不受影响。</p><p>下次进入时将重新开始；随机刷题会重新抽题。</p>','<button onclick="leaveExam()">取消</button><button class="discard-attempt" onclick="abandonAttempt()">确认放弃并返回</button>')}
 function abandonAttempt(){if(!paper||!run||run.finished)return;let dest=['select','suite','practice','wrong'].includes(paper.type)?paper.type:tab;try{removeRecord(acc());sessionStorage.removeItem(KEY+':active')}catch(e){alert('未能清除本次进度，请重试。');return}stop();run=null;home(dest)}
 function applyTextSettings(){
